@@ -1,16 +1,26 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { Track } from './track.js';
 import { Race } from './race.js';
 import { Hud, Menus } from './ui.js';
 import { Input } from './input.js';
 import { Sound, Voice } from './audio.js';
 import { loadSave, writeSave } from './save.js';
-import { buildKart, mat } from './models.js';
+import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+const pretty = (loadSave().settings.graphics || 'pretty') === 'pretty';
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, pretty ? 2 : 1.25));
+if (pretty) {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+}
+// Soft studio reflections for the shiny karts.
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envMap = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+setKartEnv(envMap);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
@@ -30,6 +40,7 @@ if (input.isTouch) document.body.classList.add('touch');
 
 // ---------- Garage (menu backdrop) ----------
 const garage = new THREE.Scene();
+
 garage.background = new THREE.Color('#1d6f78');
 garage.fog = new THREE.Fog('#1d6f78', 20, 60);
 garage.add(new THREE.HemisphereLight('#ffffff', '#335555', 2));
@@ -74,7 +85,7 @@ function ensureWorld() {
   if (world) return;
   world = new THREE.Scene();
   track = new Track();
-  track.build(world);
+  track.build(world, { pretty, touch: input.isTouch });
   hud = new Hud(track);
 }
 
@@ -198,10 +209,11 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
-const clock = new THREE.Clock();
+const clock = new THREE.Timer();
 let gt = 0;
 function frame() {
   requestAnimationFrame(frame);
+  clock.update();
   const dt = Math.min(clock.getDelta(), 0.1);
   gt += dt;
   if (mode === 'race' && race) {

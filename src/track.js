@@ -123,7 +123,8 @@ export class Track {
   }
 
   // ---------- Scene ----------
-  build(scene) {
+  build(scene, { pretty = true, touch = false } = {}) {
+    this.pretty = pretty;
     // Soft sky gradient with a hint of afternoon haze.
     scene.background = canvasTexture(4, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
@@ -135,10 +136,23 @@ export class Track {
       g.fillRect(0, 0, w, h);
     });
     scene.fog = new THREE.Fog('#d9e6ec', 160, 560);
-    scene.add(new THREE.HemisphereLight('#dff1ff', '#7a6a55', 1.7));
-    const sun = new THREE.DirectionalLight('#fff0d6', 2.0);
+    scene.add(new THREE.HemisphereLight('#dff1ff', '#7a6a55', pretty ? 1.15 : 1.7));
+    const sun = new THREE.DirectionalLight('#fff0d6', pretty ? 2.6 : 2.0);
     sun.position.set(-120, 200, 80);
-    scene.add(sun);
+    scene.add(sun, sun.target);
+    this.sun = sun;
+    if (pretty) {
+      // Real shadows in a box that follows the player around.
+      sun.castShadow = true;
+      const size = touch ? 1024 : 2048;
+      sun.shadow.mapSize.set(size, size);
+      const c = sun.shadow.camera;
+      c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 10; c.far = 400;
+      c.updateProjectionMatrix();
+      sun.shadow.bias = -0.0006;
+      sun.shadow.normalBias = 0.03;
+    }
+    this.buildSky(scene);
 
     this.buildGround(scene);
     this.buildRoad(scene);
@@ -156,6 +170,49 @@ export class Track {
     this.buildPads(scene);
     this.placePickups(scene);
     this.mergeStatic(scene);
+    if (pretty) {
+      scene.traverse((o) => {
+        if (!o.isMesh || o.userData.noShadow) return;
+        o.receiveShadow = true;
+        if (o.isInstancedMesh || o.userData.caster) o.castShadow = true;
+      });
+    }
+  }
+
+  // Keep the shadow box centered on the player.
+  followSun(x, z) {
+    this.sun.position.set(x - 95, 110, z + 70);
+    this.sun.target.position.set(x, 0, z);
+  }
+
+  buildSky(scene) {
+    const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: '#fff6d8', fog: false }));
+    sunDisk.position.set(-520, 420, 300);
+    sunDisk.lookAt(0, 0, 0);
+    sunDisk.userData.dynamic = true;
+    sunDisk.userData.noShadow = true;
+    scene.add(sunDisk);
+    const cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c8d6e0', flatShading: true, fog: false });
+    const clouds = new THREE.Group();
+    clouds.userData.dynamic = true;
+    for (let i = 0; i < 14; i++) {
+      const c = new THREE.Group();
+      const n = 3 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < n; k++) {
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(12 + Math.random() * 10, 1), cloudMat);
+        puff.position.set(k * 16 - n * 8, Math.random() * 6, Math.random() * 10);
+        puff.scale.y = 0.6;
+        puff.userData.noShadow = true;
+        c.add(puff);
+      }
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.3;
+      const r = 380 + Math.random() * 180;
+      c.position.set(100 + Math.cos(a) * r, 140 + Math.random() * 70, Math.sin(a) * r);
+      c.lookAt(100, c.position.y, 0);
+      clouds.add(c);
+    }
+    scene.add(clouds);
+    this.animated.push((dt) => { clouds.rotation.y += dt * 0.004; });
   }
 
   // Bake every non-moving mesh into one mesh per material, so phones
@@ -185,7 +242,11 @@ export class Track {
     for (const o of victims) o.parent.remove(o);
     for (const [material, geos] of groups) {
       const merged = mergeGeometries(geos, false);
-      if (merged) scene.add(new THREE.Mesh(merged, material));
+      if (merged) {
+        const m = new THREE.Mesh(merged, material);
+        m.userData.caster = true;
+        scene.add(m);
+      }
     }
   }
 
@@ -595,23 +656,53 @@ export class Track {
   }
 
   buildRowhomes(scene) {
-    const facade = canvasTexture(128, 128, (g, w, h) => {
+    const facade = canvasTexture(256, 256, (g, w, h) => {
       g.fillStyle = '#ffffff';
       g.fillRect(0, 0, w, h);
-      g.fillStyle = '#e8e2da';
-      for (let y = 0; y < h; y += 8) for (let x = (y / 8) % 2 ? 0 : 8; x < w; x += 16) g.fillRect(x, y, 14, 6);
-      g.fillStyle = '#f4f4f4';
-      g.fillRect(0, 4, w, 8);
-      for (const [x, y] of [[18, 24], [74, 24], [74, 70]]) {
-        g.fillStyle = '#f4f4f4';
-        g.fillRect(x - 3, y - 3, 38, 36);
-        g.fillStyle = '#2d3a4f';
-        g.fillRect(x, y, 32, 30);
+      // Brick courses
+      for (let y = 0; y < h; y += 10) {
+        for (let x = (y / 10) % 2 ? -10 : 0; x < w; x += 22) {
+          const v = 228 + Math.floor(Math.random() * 20);
+          g.fillStyle = `rgb(${v},${v - 6},${v - 10})`;
+          g.fillRect(x + 1, y + 1, 20, 8);
+        }
       }
-      g.fillStyle = '#5a3520';
-      g.fillRect(22, 72, 26, 50);
-      g.fillStyle = '#eeeeee';
-      g.fillRect(16, 118, 38, 10);
+      const win = (x, y, ww, hh) => {
+        g.fillStyle = '#f7f5ef';
+        g.fillRect(x - 5, y - 6, ww + 10, hh + 14);
+        g.fillStyle = '#d8d2c4';
+        g.fillRect(x - 7, y + hh + 2, ww + 14, 6);
+        const grad = g.createLinearGradient(x, y, x + ww, y + hh);
+        grad.addColorStop(0, '#5f86a8');
+        grad.addColorStop(0.5, '#2c4560');
+        grad.addColorStop(1, '#1d2d40');
+        g.fillStyle = grad;
+        g.fillRect(x, y, ww, hh);
+        g.fillStyle = '#f7f5ef';
+        g.fillRect(x + ww / 2 - 2, y, 4, hh);
+        g.fillRect(x, y + hh / 2 - 2, ww, 4);
+        if (Math.random() > 0.5) {
+          g.fillStyle = Math.random() > 0.5 ? '#e9d9b0' : '#c9a0a0';
+          g.fillRect(x + 2, y + 2, ww / 3, hh - 4);
+        }
+      };
+      win(36, 44, 64, 64);
+      win(150, 44, 64, 64);
+      win(150, 148, 64, 64);
+      // Door with transom
+      g.fillStyle = '#f7f5ef';
+      g.fillRect(30, 136, 80, 120);
+      g.fillStyle = ['#5a3520', '#1e3a5f', '#2f5a3a', '#7a1f2b'][Math.floor(Math.random() * 4)];
+      g.fillRect(40, 166, 60, 90);
+      g.fillStyle = '#9fc0d8';
+      g.fillRect(40, 144, 60, 16);
+      g.fillStyle = '#d9b44a';
+      g.beginPath();
+      g.arc(90, 212, 4, 0, Math.PI * 2);
+      g.fill();
+      // Cornice shadow line
+      g.fillStyle = '#cfc9bd';
+      g.fillRect(0, 0, w, 14);
     });
     const side = new THREE.MeshLambertMaterial({ color: '#ffffff' });
     const front = new THREE.MeshLambertMaterial({ map: facade });

@@ -141,3 +141,23 @@ export const CUSTOM_OPTIONS = {
   ],
   lines: ['Yo!', 'Jawn!', 'Get outta here, crumbum!', "We doin' hunos!", 'Wooder ice for everybody!', 'Youse got cooked!'],
 };
+
+// Surprise street characters that jump out from the sidewalk.
+export const JUMPER_LINES = {
+  zombie: {
+    spawn: ['Braaaains... and a hoagie...', 'Is this the line for cheesesteaks?', 'Uhhhhh... jawn...'],
+    hit: ['Zombie down! He just wanted directions!', 'You spooked the zombie!', 'Zombie said "Wooder ice" and vanished!'],
+    radio: [
+      ['Tina from Tacony', "Heads up: we got reports of zombies on Broad. Must be a Tuesday."],
+      ['Big Sal', "Caller says the zombies are only out 'cause the hoagie shop opened early."],
+    ],
+  },
+  mummer: {
+    spawn: ["Oh dem golden slippers!", 'Strut, strut, strut!', 'New Year\'s came early, hon!'],
+    hit: ['Feathers everywhere!', 'You broke up the strut!', 'Sequins in your teeth!'],
+    radio: [
+      ['Tina from Tacony', 'A Mummers brigade is struttin\' across Broad. In December. Nobody\'s surprised.'],
+      ['Big Sal', "Those strutters practice all year. Don't you dare hit 'em. Unless you have to."],
+    ],
+  },
+};

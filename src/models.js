@@ -11,9 +11,15 @@ export function mat(color, opts = {}) {
 
 // Glossy, rounded parts for karts and drivers so they look like toys, not blocks.
 const kmatCache = new Map();
+let kartEnv = null;
+// Reflections only on kart and driver materials, so the city keeps its real shadows.
+export function setKartEnv(tex) {
+  kartEnv = tex;
+  for (const m of kmatCache.values()) { m.envMap = tex; m.needsUpdate = true; }
+}
 export function kmat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!kmatCache.has(key)) kmatCache.set(key, new THREE.MeshPhongMaterial({ color, shininess: 70, specular: '#3a3a3a', ...opts }));
+  if (!kmatCache.has(key)) kmatCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.42, metalness: 0.05, envMap: kartEnv, envMapIntensity: 0.6, ...opts }));
   return kmatCache.get(key);
 }
 const rgeoCache = new Map();
@@ -287,7 +293,7 @@ export function buildKart(spec) {
       body.add(pole);
       const umb = new THREE.Mesh(
         new THREE.ConeGeometry(1.2, 0.5, 12, 1, true),
-        new THREE.MeshPhongMaterial({ shininess: 50, map: stripedTexture(paint, '#ffffff', 12), side: THREE.DoubleSide }),
+        new THREE.MeshStandardMaterial({ envMap: kartEnv, envMapIntensity: 0.6, roughness: 0.5, map: stripedTexture(paint, '#ffffff', 12), side: THREE.DoubleSide }),
       );
       umb.position.set(0, 2.45, -0.9);
       body.add(umb);
@@ -359,6 +365,7 @@ export function buildKart(spec) {
   shadow.position.y = 0.03;
   g.add(shadow);
 
+  g.traverse((o) => { if (o.isMesh && o !== shadow) o.castShadow = true; });
   g.userData = { body, wheels, driver, shadow, seatY };
   return g;
 }
@@ -543,5 +550,142 @@ export function buildPigeonFlock() {
     p.userData.phase = Math.random() * 6;
     g.add(p);
   }
+  return g;
+}
+
+// ---------- Jump-out street characters ----------
+// Cartoon zombie: green, goofy, arms out. Pure monster-movie silliness.
+export function buildZombie() {
+  const g = new THREE.Group();
+  const shirts = ['#6b5a8a', '#8a5a3c', '#4f6f8f', '#7a7a52'];
+  const shirt = shirts[Math.floor(Math.random() * shirts.length)];
+  const skin = '#8fc26a';
+  const legs = [];
+  [-1, 1].forEach((s) => {
+    const hip = new THREE.Group();
+    hip.position.set(s * 0.17, 0.85, 0);
+    const leg = rbox(0.2, 0.8, 0.22, '#3d3a4a', 0, -0.4, 0);
+    hip.add(leg);
+    hip.add(rbox(0.24, 0.14, 0.36, '#2a2a2a', 0, -0.8, 0.06));
+    g.add(hip);
+    legs.push(hip);
+  });
+  const body = new THREE.Group();
+  body.position.y = 0.85;
+  g.add(body);
+  body.add(rbox(0.62, 0.72, 0.4, shirt, 0, 0.38, 0));
+  // Torn shirt hem
+  for (let i = 0; i < 4; i++) body.add(rbox(0.14, 0.12, 0.41, shirt, -0.22 + i * 0.15, 0.0 - (i % 2) * 0.06, 0));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), kmat(skin));
+  head.position.y = 1.0;
+  head.scale.set(1, 1.08, 1);
+  body.add(head);
+  [-1, 1].forEach((s) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(s < 0 ? 0.085 : 0.06, 12, 10), kmat('#ffffff'));
+    eye.position.set(s * 0.11, 0.06, 0.25);
+    head.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), kmat('#111111'));
+    pupil.position.set(0, 0, s < 0 ? 0.075 : 0.05);
+    eye.add(pupil);
+  });
+  head.add(rbox(0.2, 0.07, 0.03, '#3b1d1d', 0, -0.13, 0.27));
+  head.add(rbox(0.05, 0.06, 0.02, '#ffffff', 0.04, -0.1, 0.285));
+  head.add(rbox(0.26, 0.08, 0.26, '#3a2a1a', 0, 0.24, -0.02)); // messy hair
+  const arms = [];
+  [-1, 1].forEach((s) => {
+    const sh = new THREE.Group();
+    sh.position.set(s * 0.38, 0.65, 0);
+    sh.rotation.x = -Math.PI / 2 + 0.15;
+    sh.add(rbox(0.16, 0.7, 0.16, shirt, 0, -0.3, 0));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), kmat(skin));
+    hand.position.y = -0.7;
+    sh.add(hand);
+    body.add(sh);
+    arms.push(sh);
+  });
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { legs, arms, body, head, kind: 'zombie' };
+  return g;
+}
+
+// A New Year's Day strutter: sequins, a giant feathered back-piece and a parasol.
+export function buildMummer() {
+  const g = new THREE.Group();
+  const palettes = [['#ff3fa4', '#ffd23f', '#3fd0ff'], ['#7a3fff', '#3fff9a', '#ffd23f'], ['#ff7a1a', '#ffffff', '#1a8cff']];
+  const [a, b, c] = palettes[Math.floor(Math.random() * palettes.length)];
+  const shiny = (col) => kmat(col, { metalness: 0.6, roughness: 0.25 });
+  const legs = [];
+  [-1, 1].forEach((s) => {
+    const hip = new THREE.Group();
+    hip.position.set(s * 0.16, 0.85, 0);
+    hip.add(rbox(0.2, 0.8, 0.22, shiny(b), 0, -0.4, 0));
+    hip.add(rbox(0.24, 0.14, 0.36, '#ffffff', 0, -0.8, 0.06));
+    g.add(hip);
+    legs.push(hip);
+  });
+  const body = new THREE.Group();
+  body.position.y = 0.85;
+  g.add(body);
+  // Bell-shaped sequin skirt and jacket
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.55, 0.45, 16), shiny(a));
+  skirt.position.y = 0.05;
+  body.add(skirt);
+  body.add(rbox(0.6, 0.6, 0.4, shiny(a), 0, 0.5, 0));
+  body.add(rbox(0.62, 0.1, 0.42, shiny(b), 0, 0.3, 0));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 16), kmat('#f2c9a0'));
+  head.position.y = 1.02;
+  body.add(head);
+  // Painted face and a big grin
+  [-1, 1].forEach((s) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), kmat('#111111'));
+    eye.position.set(s * 0.09, 0.05, 0.23);
+    head.add(eye);
+    const cheek = new THREE.Mesh(new THREE.CircleGeometry(0.05, 12), kmat('#ff5a7a'));
+    cheek.position.set(s * 0.15, -0.04, 0.22);
+    cheek.rotation.y = s * 0.5;
+    head.add(cheek);
+  });
+  head.add(rbox(0.16, 0.05, 0.03, '#b0202a', 0, -0.1, 0.23));
+  // Feathered headdress
+  for (let i = 0; i < 7; i++) {
+    const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.7, 8), kmat([a, b, c][i % 3]));
+    const ang = (i - 3) * 0.28;
+    f.position.set(Math.sin(ang) * 0.25, 0.45 + Math.cos(ang) * 0.2, -0.05);
+    f.rotation.z = -ang;
+    head.add(f);
+  }
+  // Giant fan back-piece
+  const fan = new THREE.Group();
+  fan.position.set(0, 0.6, -0.3);
+  for (let i = 0; i < 11; i++) {
+    const ang = (i - 5) * 0.27;
+    const plume = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.9, 8), shiny([a, b, c][i % 3]));
+    plume.position.set(Math.sin(ang) * 0.95, Math.cos(ang) * 0.95, 0);
+    plume.rotation.z = -ang;
+    fan.add(plume);
+  }
+  body.add(fan);
+  const arms = [];
+  [-1, 1].forEach((s) => {
+    const sh = new THREE.Group();
+    sh.position.set(s * 0.38, 0.7, 0);
+    sh.rotation.z = s * 2.3; // arms up, strutting
+    sh.add(rbox(0.15, 0.6, 0.15, shiny(b), 0, -0.3, 0));
+    body.add(sh);
+    arms.push(sh);
+  });
+  // Parasol in the right hand
+  const parasol = new THREE.Group();
+  parasol.position.set(0, -0.62, 0);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.1, 6), kmat('#dddddd'));
+  pole.position.y = -0.4;
+  parasol.add(pole);
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.3, 12), shiny(c));
+  canopy.position.y = -0.95;
+  canopy.rotation.x = Math.PI;
+  parasol.add(canopy);
+  arms[1].add(parasol);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { legs, arms, body, head, fan, kind: 'mummer' };
   return g;
 }

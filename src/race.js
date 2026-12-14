@@ -2,6 +2,7 @@
 // the Liberty Bell start, laps, Stadium Court and the finish.
 import * as THREE from 'three';
 import { ROAD_HALF, WALL } from './track.js';
+import { Jumpers } from './jumpers.js';
 import { buildKart, buildPigeonFlock, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
 import { customVoice } from './audio.js';
@@ -109,6 +110,7 @@ export class Race {
     this.snapCamera();
     this.hud.showRace(this);
     this.radio(pick(RADIO.intro));
+    this.jumpers = new Jumpers(this);
   }
 
   dispose() {
@@ -116,6 +118,7 @@ export class Race {
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     for (const t of this.traps) this.scene.remove(t.mesh);
     for (const f of this.flocks) this.scene.remove(f.mesh);
+    this.jumpers.dispose();
     this.scene.remove(this.particles.points);
     this.sound.stopEngine();
     this.voice?.stop();
@@ -162,6 +165,7 @@ export class Race {
     this.updateProjectiles(dt);
     this.updateTraps(dt);
     this.updateFlocks(dt);
+    this.jumpers.update(dt);
     this.particles.update(dt);
     this.rank();
     this.updateBetsy(dt);
@@ -973,7 +977,7 @@ export class Race {
       body.rotation.x = k.vy > 0.5 ? -0.12 : k.vy < -2 ? 0.1 : 0;
       m.userData.wheels.forEach((w) => { w.rotation.x += k.speed * 0.016; });
       m.userData.shadow.position.y = Math.max(0.03, tr.ground(k.s) - k.y + 0.03);
-      m.userData.shadow.visible = tr.ground(k.s) > -1;
+      m.userData.shadow.visible = !tr.pretty && tr.ground(k.s) > -1;
       if (k.invulnT > 0 && k.courtT <= 0) m.visible = Math.floor(this.time * 14) % 2 === 0;
       else if (k.courtT <= 0) m.visible = true;
       if (k.lid && k.shieldT <= 0) { m.remove(k.lid); k.lid = null; }
@@ -988,6 +992,7 @@ export class Race {
     this.camLook.set(p.x + fx * 5, p.y + 1.2, p.z + fz * 5);
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    if (this.track.pretty) this.track.followSun(p.x, p.z);
   }
 
   updateCamera(dt) {
@@ -1003,6 +1008,7 @@ export class Race {
     this.camLook.lerp(look, 1 - Math.exp(-dt * 10));
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+    if (this.track.pretty) this.track.followSun(p.x, p.z);
     const fov = p.boostT > 0 ? 80 : 70;
     this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
     this.camera.updateProjectionMatrix();

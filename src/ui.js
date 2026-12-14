@@ -443,9 +443,19 @@ export class Menus {
     $('#s-assist').checked = !!s.steerAssist;
     $('#s-sound').checked = s.sound !== false;
     $('#s-voices').checked = s.voices !== false;
+    const gg = $('#s-graphics');
+    gg.innerHTML = '';
+    for (const [id, name, sub] of [['pretty', 'Pretty', 'Shadows and sharper detail'], ['fast', 'Fast', 'Smoother on older phones']]) {
+      gg.appendChild(this.card(name, sub, (s.graphics || 'pretty') === id, () => {
+        if ((s.graphics || 'pretty') === id) return;
+        s.graphics = id;
+        this.persist();
+        location.reload();
+      }));
+    }
     const lg = $('#s-layout');
     lg.innerHTML = '';
-    const layouts = [['split', 'Split thumbs', 'Left thumb ◀, right thumb ▶'], ['joystick', 'Joystick', 'Steer with a stick on the left']];
+    const layouts = [['split', 'Split thumbs', '◀ left thumb, ▶ right, drift on both'], ['joystick', 'Joystick', 'Steer with a stick on the left']];
     for (const [id, name, sub] of layouts) {
       lg.appendChild(this.card(name, sub, (s.touchLayout || 'split') === id, () => {
         s.touchLayout = id;

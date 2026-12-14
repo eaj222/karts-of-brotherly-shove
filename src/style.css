@@ -138,18 +138,18 @@ tr.me td { background: #f2c23055; font-weight: 800; }
 #hud-mph { font-size: 36px; }
 #hud-speed.hunos #hud-mph { color: var(--gold); }
 #hud-map { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 120px; height: 120px; opacity: 0.9; }
-body.touch #hud-map { bottom: auto; top: calc(130px + env(safe-area-inset-top)); width: 90px; height: 90px; }
+body.touch #hud-map { bottom: auto; right: auto; left: calc(12px + env(safe-area-inset-left)); top: calc(96px + env(safe-area-inset-top)); width: 76px; height: 76px; }
 
 #touch { position: absolute; inset: 0; pointer-events: none; }
 #touch button { pointer-events: auto; touch-action: none; opacity: 0.88; background: rgba(255, 255, 255, 0.85); font-size: 16px; padding: 4px; }
 #touch button.down { background: var(--gold); transform: scale(0.94); }
 .tcol { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.tl { left: calc(14px + env(safe-area-inset-left)); }
-.tr { right: calc(14px + env(safe-area-inset-right)); }
+.tl { left: calc(14px + env(safe-area-inset-left)); align-items: flex-start; }
+.tr { right: calc(14px + env(safe-area-inset-right)); align-items: flex-end; }
 .trow { display: flex; gap: 10px; }
 .tsteer { width: 104px; height: 104px; border-radius: 50%; font-size: 40px !important; }
 .tdrift, .titem { width: 92px; height: 58px; border-radius: 16px; }
-.tsmall { width: 76px; height: 40px; border-radius: 12px; font-size: 13px !important; }
+.tsmall { width: 70px; height: 58px; border-radius: 14px; font-size: 12px !important; }
 .titem { background: rgba(242, 194, 48, 0.92) !important; }
 #joy-zone { position: absolute; left: 0; bottom: 0; width: 48%; height: 65%; pointer-events: auto; touch-action: none; }
 #joy-base { position: absolute; left: 110px; top: calc(100% - 100px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); border: 3px solid rgba(255, 255, 255, 0.7); display: flex; align-items: center; justify-content: center; }
@@ -186,6 +186,7 @@ body.autogas .tgas { display: none; }
   #hud-radio { font-size: 12px; max-width: 50vw; }
   .tsteer { width: 88px; height: 88px; }
   .tdrift, .titem { width: 80px; height: 48px; }
-  .tsmall { height: 34px; }
+  .tsmall { width: 62px; height: 48px; }
+  .titem { height: 42px; }
   .tcol { gap: 8px; }
 }

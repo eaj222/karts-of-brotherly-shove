@@ -84,6 +84,36 @@ export class Sound {
   token() { this.blip(1320, 0.05, 'sine', 0.08); }
   splash() { this.noise(0.5, 0.3, 3000); }
   gavel() { this.blip(90, 0.12, 'square', 0.3); setTimeout(() => this.blip(90, 0.12, 'square', 0.3), 180); }
+  // Low wobbly cartoon groan.
+  groan() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const lfo = this.ctx.createOscillator();
+    const lg = this.ctx.createGain();
+    const f = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(140, t);
+    o.frequency.linearRampToValueAtTime(95, t + 0.9);
+    lfo.frequency.value = 7;
+    lg.gain.value = 8;
+    lfo.connect(lg).connect(o.frequency);
+    f.type = 'lowpass';
+    f.frequency.value = 700;
+    f.Q.value = 6;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.18, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+    o.connect(f).connect(g).connect(this.master);
+    o.start(t); lfo.start(t);
+    o.stop(t + 1.05); lfo.stop(t + 1.05);
+  }
+  // A few buzzy string-band notes.
+  strut() {
+    [392, 494, 587, 494].forEach((fq, i) => setTimeout(() => this.blip(fq, 0.11, 'sawtooth', 0.07), i * 120));
+  }
+  poof() { this.noise(0.25, 0.25, 1800); }
   horn() { this.blip(330, 0.25, 'sawtooth', 0.12); this.blip(415, 0.25, 'sawtooth', 0.08); }
 
   startEngine() {

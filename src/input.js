@@ -25,6 +25,7 @@ export class Input {
   bindTouch(root, layout = 'split') {
     this.layout = layout;
     this.joy = 0;
+    this.counts = {};
     this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false };
     if (layout === 'joystick') {
       root.innerHTML = `
@@ -36,31 +37,39 @@ export class Input {
         </div>`;
       this.bindJoystick(root.querySelector('#joy-zone'));
     } else {
+      // Both thumbs get DRIFT, BRAKE and ITEM, so the thumb that isn't steering can use them.
       root.innerHTML = `
         <div class="tcol tl">
-          <button data-touch="brake" class="tsmall">BRAKE</button>
-          <button data-touch="drift" class="tdrift">DRIFT</button>
+          <button data-touch="item" class="titem">ITEM</button>
+          <div class="trow"><button data-touch="brake" class="tsmall tb">BRAKE</button><button data-touch="drift" class="tdrift">DRIFT</button></div>
           <button data-touch="left" class="tsteer">◀</button>
         </div>
         <div class="tcol tr">
-          <button data-touch="gas" class="tsmall tgas">GAS</button>
-          <button data-touch="item" class="titem">ITEM</button>
+          <div class="trow"><button data-touch="gas" class="tsmall tgas">GAS</button><button data-touch="item" class="titem">ITEM</button></div>
+          <div class="trow"><button data-touch="drift" class="tdrift">DRIFT</button><button data-touch="brake" class="tsmall tb">BRAKE</button></div>
           <button data-touch="right" class="tsteer">▶</button>
         </div>`;
     }
     root.className = `layout-${layout}`;
     root.querySelectorAll('[data-touch]').forEach((el) => {
       const name = el.dataset.touch;
+      // Count presses per control, since the same control can be on both sides.
       const on = (e) => {
         e.preventDefault();
+        if (el.dataset.held) return;
+        el.dataset.held = '1';
         if (name === 'item' && !this.touch.item) this.itemPressed = true;
+        this.counts[name] = (this.counts[name] || 0) + 1;
         this.touch[name] = true;
         el.classList.add('down');
         if (navigator.vibrate && (name === 'item' || name === 'drift')) navigator.vibrate(12);
       };
       const off = (e) => {
         e.preventDefault();
-        this.touch[name] = false;
+        if (!el.dataset.held) return;
+        delete el.dataset.held;
+        this.counts[name] = Math.max(0, (this.counts[name] || 0) - 1);
+        this.touch[name] = this.counts[name] > 0;
         el.classList.remove('down');
       };
       el.addEventListener('pointerdown', on);
