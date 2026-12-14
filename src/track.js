@@ -124,10 +124,19 @@ export class Track {
 
   // ---------- Scene ----------
   build(scene) {
-    scene.background = new THREE.Color('#9fd3f0');
-    scene.fog = new THREE.Fog('#9fd3f0', 140, 520);
-    scene.add(new THREE.HemisphereLight('#ffffff', '#6a6a5a', 1.6));
-    const sun = new THREE.DirectionalLight('#fff4dd', 1.6);
+    // Soft sky gradient with a hint of afternoon haze.
+    scene.background = canvasTexture(4, 256, (g, w, h) => {
+      const grad = g.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#3f8fd6');
+      grad.addColorStop(0.55, '#9fd3f0');
+      grad.addColorStop(0.75, '#ffe7c4');
+      grad.addColorStop(1, '#ffe7c4');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, w, h);
+    });
+    scene.fog = new THREE.Fog('#d9e6ec', 160, 560);
+    scene.add(new THREE.HemisphereLight('#dff1ff', '#7a6a55', 1.7));
+    const sun = new THREE.DirectionalLight('#fff0d6', 2.0);
     sun.position.set(-120, 200, 80);
     scene.add(sun);
 
@@ -140,6 +149,7 @@ export class Track {
     this.buildPit(scene);
     this.buildRowhomes(scene);
     this.buildLamps(scene);
+    this.buildTrees(scene);
     this.buildMedianCars(scene);
     this.buildBuses(scene);
     this.buildHydrant(scene);
@@ -638,17 +648,37 @@ export class Track {
     const geo = new THREE.BoxGeometry(6.8, 1, 12);
     geo.translate(0, 0.5, 0);
     const inst = new THREE.InstancedMesh(geo, mats, spots.length);
+    // Marble stoops and white cornices, the classic rowhome look.
+    const fronts = spots.filter((sp) => !sp.back);
+    const stoopGeo = new THREE.BoxGeometry(1.8, 0.3, 0.5);
+    const stoops = new THREE.InstancedMesh(stoopGeo, mat('#f1efe8'), fronts.length * 3);
+    const corniceGeo = new THREE.BoxGeometry(7.0, 0.6, 0.8);
+    const cornices = new THREE.InstancedMesh(corniceGeo, mat('#f4f1ea'), spots.length);
     const m4 = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const col = new THREE.Color();
+    const up = new THREE.Vector3(0, 1, 0);
+    const one = new THREE.Vector3(1, 1, 1);
+    const local = new THREE.Vector3();
+    let si = 0;
     spots.forEach((sp, i) => {
       const h = 8 + Math.random() * 3 + (sp.back ? 3 : 0);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), sp.rot);
+      q.setFromAxisAngle(up, sp.rot);
       m4.compose(new THREE.Vector3(sp.x, 0, sp.z), q, new THREE.Vector3(1, h, 1));
       inst.setMatrixAt(i, m4);
       inst.setColorAt(i, col.set(palette[Math.floor(Math.random() * palette.length)]));
+      local.set(0, h + 0.1, 6.2).applyQuaternion(q);
+      m4.compose(new THREE.Vector3(sp.x + local.x, local.y, sp.z + local.z), q, one);
+      cornices.setMatrixAt(i, m4);
+      if (!sp.back) {
+        for (let k = 0; k < 3; k++) {
+          local.set(-1.7, 0.15 + k * 0.3, 6.25 + (2 - k) * 0.45).applyQuaternion(q);
+          m4.compose(new THREE.Vector3(sp.x + local.x, local.y, sp.z + local.z), q, one);
+          stoops.setMatrixAt(si++, m4);
+        }
+      }
     });
-    scene.add(inst);
+    scene.add(inst, stoops, cornices);
   }
 
   buildLamps(scene) {
@@ -672,9 +702,40 @@ export class Track {
     scene.add(poles, heads);
   }
 
+  buildTrees(scene) {
+    const spots = [];
+    for (let s = 20; s < this.length - 20; s += 46) {
+      if (this.inWash(s) || this.inWash(s + 8) || (s > this.ramp0 - 30 && s < this.pit1 + 10)) continue;
+      for (const sd of [-1, 1]) {
+        const lat = sd * (WALL - 3);
+        const p = this.point(s, lat);
+        if (Math.hypot(p.x - this.hallCenter.x, p.z - this.hallCenter.y) < 75) continue;
+        spots.push(p);
+        this.obstacles.push({ x: p.x, z: p.z, r: 0.5 });
+      }
+    }
+    const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 3.2, 8);
+    trunkGeo.translate(0, 1.6, 0);
+    const leafGeo = new THREE.IcosahedronGeometry(2.3, 1);
+    leafGeo.translate(0, 4.6, 0);
+    const trunks = new THREE.InstancedMesh(trunkGeo, mat('#6b4a2a'), spots.length);
+    const leaves = new THREE.InstancedMesh(leafGeo, mat('#ffffff'), spots.length);
+    const greens = ['#4f9a3a', '#5aab45', '#3f8a35', '#6bb54f'];
+    const m4 = new THREE.Matrix4();
+    const col = new THREE.Color();
+    spots.forEach((p, i) => {
+      const sc = 0.85 + Math.random() * 0.35;
+      m4.makeScale(sc, sc, sc).setPosition(p.x, 0, p.z);
+      trunks.setMatrixAt(i, m4);
+      leaves.setMatrixAt(i, m4);
+      leaves.setColorAt(i, col.set(greens[i % greens.length]));
+    });
+    scene.add(trunks, leaves);
+  }
+
   buildMedianCars(scene) {
     const colors = ['#d9452b', '#2b6cd1', '#f4f4f4', '#222222', '#1e8a4c', '#8a8a8a', '#f2c230', '#5a2b7a'];
-    const s0 = this.nearest(0, 225, -1).s;
+    const s0 = this.nearest(0, 185, -1).s;
     const s1 = this.nearest(0, -185, -1).s;
     const avoid = [this.nearest(0, 140, -1).s, this.nearest(0, -230, -1).s];
     for (let s = s0; s < s1; s += 6.5) {

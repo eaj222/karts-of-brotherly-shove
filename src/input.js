@@ -19,7 +19,36 @@ export class Input {
     addEventListener('blur', () => this.keys.clear());
   }
 
-  bindTouch(root) {
+  // Builds the on-screen controls. "split" puts steer-left under the left
+  // thumb and steer-right under the right thumb; "joystick" gives the left
+  // thumb a floating stick.
+  bindTouch(root, layout = 'split') {
+    this.layout = layout;
+    this.joy = 0;
+    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false };
+    if (layout === 'joystick') {
+      root.innerHTML = `
+        <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
+        <div class="tcol tr">
+          <button data-touch="gas" class="tsmall tgas">GAS</button>
+          <button data-touch="item" class="titem">ITEM</button>
+          <div class="trow"><button data-touch="brake" class="tsmall">BRAKE</button><button data-touch="drift" class="tdrift">DRIFT</button></div>
+        </div>`;
+      this.bindJoystick(root.querySelector('#joy-zone'));
+    } else {
+      root.innerHTML = `
+        <div class="tcol tl">
+          <button data-touch="brake" class="tsmall">BRAKE</button>
+          <button data-touch="drift" class="tdrift">DRIFT</button>
+          <button data-touch="left" class="tsteer">◀</button>
+        </div>
+        <div class="tcol tr">
+          <button data-touch="gas" class="tsmall tgas">GAS</button>
+          <button data-touch="item" class="titem">ITEM</button>
+          <button data-touch="right" class="tsteer">▶</button>
+        </div>`;
+    }
+    root.className = `layout-${layout}`;
     root.querySelectorAll('[data-touch]').forEach((el) => {
       const name = el.dataset.touch;
       const on = (e) => {
@@ -27,6 +56,7 @@ export class Input {
         if (name === 'item' && !this.touch.item) this.itemPressed = true;
         this.touch[name] = true;
         el.classList.add('down');
+        if (navigator.vibrate && (name === 'item' || name === 'drift')) navigator.vibrate(12);
       };
       const off = (e) => {
         e.preventDefault();
@@ -40,11 +70,52 @@ export class Input {
     });
   }
 
+  bindJoystick(zone) {
+    const base = zone.querySelector('#joy-base');
+    const knob = zone.querySelector('#joy-knob');
+    const R = 56;
+    let id = null;
+    let cx = 0;
+    let cy = 0;
+    const move = (e) => {
+      const dx = Math.max(-R, Math.min(R, e.clientX - cx));
+      const dy = Math.max(-R, Math.min(R, e.clientY - cy));
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const v = dx / R;
+      this.joy = Math.abs(v) < 0.1 ? 0 : v;
+      this.touch.brake = dy > R * 0.75;
+    };
+    zone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      id = e.pointerId;
+      zone.setPointerCapture(id);
+      const r = zone.getBoundingClientRect();
+      cx = Math.max(r.left + R, Math.min(r.right - R, e.clientX));
+      cy = Math.max(r.top + R, Math.min(r.bottom - R, e.clientY));
+      base.style.left = `${cx - r.left}px`;
+      base.style.top = `${cy - r.top}px`;
+      base.classList.add('active');
+      move(e);
+    });
+    zone.addEventListener('pointermove', (e) => { if (e.pointerId === id) move(e); });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      this.joy = 0;
+      this.touch.brake = false;
+      knob.style.transform = '';
+      base.classList.remove('active');
+    };
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
+  }
+
   read(autoGas) {
     const k = this.keys;
     let steer = 0;
     if (k.has('ArrowLeft') || k.has('KeyA') || this.touch.left) steer -= 1;
     if (k.has('ArrowRight') || k.has('KeyD') || this.touch.right) steer += 1;
+    if (this.joy) steer = this.joy;
     let gas = k.has('ArrowUp') || k.has('KeyW') || this.touch.gas;
     const brake = k.has('ArrowDown') || k.has('KeyS') || k.has('KeyX') || this.touch.brake;
     let drift = k.has('Space') || this.touch.drift;

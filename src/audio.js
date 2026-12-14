@@ -121,3 +121,85 @@ export class Sound {
     this.engine = null;
   }
 }
+
+// Spoken lines through the phone's built-in text-to-speech.
+// Each driver gets their own pitch and speed so they sound different.
+const VOICE_STYLE = {
+  joey: { pitch: 0.9, rate: 1.08 },
+  nonna: { pitch: 1.35, rate: 0.95, female: true },
+  bigdee: { pitch: 0.55, rate: 0.9 },
+  sal: { pitch: 1.15, rate: 1.2 },
+  pidge: { pitch: 1.9, rate: 1.3 },
+  marge: { pitch: 1.0, rate: 1.0, female: true },
+  'Big Sal': { pitch: 0.75, rate: 1.1 },
+  'Tina from Tacony': { pitch: 1.2, rate: 1.1, female: true },
+  'Dougie the Producer': { pitch: 1.0, rate: 1.0 },
+  announcer: { pitch: 0.9, rate: 1.05 },
+  judge: { pitch: 0.55, rate: 0.95 },
+};
+const FEMALE = /female|samantha|karen|victoria|zira|susan|allison|ava|serena|moira|tessa|fiona|joanna|salli|kimberly|google us english$/i;
+const MALE = /male|daniel|alex|fred|david|mark|aaron|tom|rishi|arthur|guy/i;
+
+export class Voice {
+  constructor() {
+    this.enabled = true;
+    this.synth = window.speechSynthesis || null;
+    this.voices = [];
+    this.priority = 0;
+    if (this.synth) {
+      const load = () => {
+        this.voices = this.synth.getVoices().filter((v) => /^en/i.test(v.lang));
+      };
+      load();
+      this.synth.addEventListener?.('voiceschanged', load);
+    }
+  }
+
+  // iPhones only allow speech after a tap, so prime it from a button press.
+  unlock() {
+    if (!this.synth || this.unlocked) return;
+    this.unlocked = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    this.synth.speak(u);
+  }
+
+  pickVoice(female) {
+    if (!this.voices.length) return null;
+    const us = this.voices.filter((v) => /en[-_]US/i.test(v.lang));
+    const pool = us.length ? us : this.voices;
+    const want = pool.filter((v) => (female ? FEMALE.test(v.name) : MALE.test(v.name) && !/female/i.test(v.name)));
+    return want[0] || pool[0];
+  }
+
+  // priority: 3 race-critical, 2 radio, 1 chatter. Lower priority never cuts off higher.
+  say(text, who = 'announcer', priority = 1, custom = null) {
+    if (!this.enabled || !this.synth) return;
+    const clean = String(text).replace(/\*[^*]*\*/g, '').replace(/[^\p{L}\p{N}\s'’,.!?-]/gu, '').trim();
+    if (!clean) return;
+    if (this.synth.speaking && priority < this.priority) return;
+    this.synth.cancel();
+    const style = VOICE_STYLE[who] || custom || VOICE_STYLE.announcer;
+    const u = new SpeechSynthesisUtterance(clean);
+    u.pitch = style.pitch;
+    u.rate = style.rate;
+    u.volume = 1;
+    const v = this.pickVoice(style.female);
+    if (v) u.voice = v;
+    this.priority = priority;
+    u.onend = () => { this.priority = 0; };
+    this.synth.speak(u);
+  }
+
+  stop() {
+    if (this.synth) this.synth.cancel();
+    this.priority = 0;
+  }
+}
+
+// Voice settings for racers made in the creator.
+export function customVoice(driver) {
+  const heavy = driver.weight === 'heavy';
+  const light = driver.weight === 'light';
+  return { pitch: heavy ? 0.75 : light ? 1.25 : 1.0, rate: 1.05 };
+}

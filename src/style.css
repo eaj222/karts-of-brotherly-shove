@@ -140,15 +140,23 @@ tr.me td { background: #f2c23055; font-weight: 800; }
 #hud-map { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 120px; height: 120px; opacity: 0.9; }
 body.touch #hud-map { bottom: auto; top: calc(130px + env(safe-area-inset-top)); width: 90px; height: 90px; }
 
-#touch { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between; padding: 0 calc(10px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); pointer-events: none; }
-#touch button { pointer-events: auto; touch-action: none; opacity: 0.85; background: rgba(255, 255, 255, 0.85); font-size: 18px; }
-#touch button.down { background: var(--gold); }
-.tleft { display: flex; gap: 12px; }
-.tleft button { width: 84px; height: 84px; font-size: 34px; border-radius: 50%; }
-.tright { display: grid; grid-template-columns: 80px 80px; grid-template-rows: 64px 64px; gap: 10px; }
-.tright button { border-radius: 16px; font-size: 14px; padding: 6px; }
-.titem { background: rgba(242, 194, 48, 0.9) !important; }
-body.autogas .tgas { visibility: hidden; }
+#touch { position: absolute; inset: 0; pointer-events: none; }
+#touch button { pointer-events: auto; touch-action: none; opacity: 0.88; background: rgba(255, 255, 255, 0.85); font-size: 16px; padding: 4px; }
+#touch button.down { background: var(--gold); transform: scale(0.94); }
+.tcol { position: absolute; bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tl { left: calc(14px + env(safe-area-inset-left)); }
+.tr { right: calc(14px + env(safe-area-inset-right)); }
+.trow { display: flex; gap: 10px; }
+.tsteer { width: 104px; height: 104px; border-radius: 50%; font-size: 40px !important; }
+.tdrift, .titem { width: 92px; height: 58px; border-radius: 16px; }
+.tsmall { width: 76px; height: 40px; border-radius: 12px; font-size: 13px !important; }
+.titem { background: rgba(242, 194, 48, 0.92) !important; }
+#joy-zone { position: absolute; left: 0; bottom: 0; width: 48%; height: 65%; pointer-events: auto; touch-action: none; }
+#joy-base { position: absolute; left: 110px; top: calc(100% - 100px); width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); border: 3px solid rgba(255, 255, 255, 0.7); display: flex; align-items: center; justify-content: center; }
+#joy-base.active { background: rgba(255, 255, 255, 0.3); }
+#joy-knob { width: 58px; height: 58px; border-radius: 50%; background: rgba(255, 255, 255, 0.92); border: 3px solid var(--ink); }
+.layout-joystick .tr { align-items: flex-end; }
+body.autogas .tgas { display: none; }
 
 #court { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: radial-gradient(#5a3a1a, #1a0d05); }
 .court-box { text-align: center; color: #fff; }
@@ -176,7 +184,8 @@ body.autogas .tgas { visibility: hidden; }
   #hud-pos { font-size: 40px; }
   #hud-item { width: 60px; height: 60px; font-size: 32px; }
   #hud-radio { font-size: 12px; max-width: 50vw; }
-  .tleft button { width: 74px; height: 74px; }
-  .tright { grid-template-columns: 74px 74px; grid-template-rows: 56px 56px; }
-  .tright button { font-size: 12px; }
+  .tsteer { width: 88px; height: 88px; }
+  .tdrift, .titem { width: 80px; height: 48px; }
+  .tsmall { height: 34px; }
+  .tcol { gap: 8px; }
 }

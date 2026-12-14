@@ -3,20 +3,24 @@ import { Track } from './track.js';
 import { Race } from './race.js';
 import { Hud, Menus } from './ui.js';
 import { Input } from './input.js';
-import { Sound } from './audio.js';
+import { Sound, Voice } from './audio.js';
 import { loadSave, writeSave } from './save.js';
 import { buildKart, mat } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
 
 const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 900);
 const save = loadSave();
 const input = new Input();
 const sound = new Sound();
+const voice = new Voice();
+voice.enabled = save.settings.voices !== false;
 sound.setEnabled(save.settings.sound !== false);
 if (save.settings.autoGas == null) {
   save.settings.autoGas = input.isTouch;
@@ -82,6 +86,8 @@ let lastSetup = null;
 const menus = new Menus({
   save,
   sound,
+  voice,
+  onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
   onStart: (spec, difficulty) => startRace(spec, difficulty),
 });
@@ -120,6 +126,7 @@ function startRace(spec, difficulty) {
     hud,
     sound,
     input,
+    voice,
   });
   race.onFinished = (rows) => {
     if (race) {
@@ -130,6 +137,8 @@ function startRace(spec, difficulty) {
     mode = 'menu';
     menus.showResults(rows, difficulty);
   };
+  sound.unlock();
+  voice.unlock();
   document.getElementById('touch').classList.toggle('hidden', !input.isTouch);
   mode = 'race';
   paused = false;
@@ -148,7 +157,10 @@ function setPaused(p) {
   if (!race) return;
   paused = p;
   document.getElementById('screen-pause').classList.toggle('active', p);
-  if (p) sound.setEngine(0, false);
+  if (p) {
+    sound.setEngine(0, false);
+    voice.stop();
+  }
 }
 
 document.getElementById('hud-pause').addEventListener('click', () => setPaused(true));
@@ -165,7 +177,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'race') setPaused(true);
 });
 
-input.bindTouch(document.getElementById('touch'));
+input.bindTouch(document.getElementById('touch'), save.settings.touchLayout || 'split');
 
 // ---------- Resize and loop ----------
 function resize() {

@@ -102,9 +102,12 @@ export class Hud {
   court(on) {
     $('#court').classList.toggle('hidden', !on);
     if (on) {
-      const lines = ['Two seconds, crumbum!', 'Off the road? That’s a paddlin’.', 'Do the time, jawn.', 'Order in the court! ORDER!'];
-      $('#court-line').textContent = lines[Math.floor(Math.random() * lines.length)];
+      const lines = ['Two seconds, crumbum!', 'Off the road? Two seconds in the slammer.', 'Do the time, jawn.', 'Order in the court! ORDER!'];
+      const line = lines[Math.floor(Math.random() * lines.length)];
+      $('#court-line').textContent = line;
+      return line;
     }
+    return null;
   }
 
   pigeons(t) {
@@ -188,7 +191,9 @@ export class Hud {
 
 // ---------- Menus ----------
 export class Menus {
-  constructor({ save, onPreview, onStart, sound }) {
+  constructor({ save, onPreview, onStart, sound, voice, onLayout }) {
+    this.voice = voice;
+    this.onLayout = onLayout;
     this.save = save;
     this.onPreview = onPreview;
     this.onStart = onStart;
@@ -209,6 +214,7 @@ export class Menus {
 
   show(name) {
     this.sound.unlock();
+    this.voice.unlock();
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     const el = $(`#screen-${name}`);
     if (el) el.classList.add('active');
@@ -406,6 +412,12 @@ export class Menus {
     $('#s-autogas').addEventListener('change', (e) => { s.autoGas = e.target.checked; this.persist(); this.applySettings(); });
     $('#s-assist').addEventListener('change', (e) => { s.steerAssist = e.target.checked; this.persist(); });
     $('#s-sound').addEventListener('change', (e) => { s.sound = e.target.checked; this.sound.setEnabled(s.sound); this.persist(); });
+    $('#s-voices').addEventListener('change', (e) => {
+      s.voices = e.target.checked;
+      this.voice.enabled = s.voices;
+      this.persist();
+      if (s.voices) this.voice.say('Yo! Welcome to Broad Street.', 'joey', 3);
+    });
     $('#s-export').addEventListener('click', async () => {
       const code = exportCode(this.save);
       $('#s-code').value = code;
@@ -430,6 +442,18 @@ export class Menus {
     $('#s-autogas').checked = !!s.autoGas;
     $('#s-assist').checked = !!s.steerAssist;
     $('#s-sound').checked = s.sound !== false;
+    $('#s-voices').checked = s.voices !== false;
+    const lg = $('#s-layout');
+    lg.innerHTML = '';
+    const layouts = [['split', 'Split thumbs', 'Left thumb ◀, right thumb ▶'], ['joystick', 'Joystick', 'Steer with a stick on the left']];
+    for (const [id, name, sub] of layouts) {
+      lg.appendChild(this.card(name, sub, (s.touchLayout || 'split') === id, () => {
+        s.touchLayout = id;
+        this.persist();
+        this.onLayout(id);
+        this.renderSettings();
+      }));
+    }
   }
 
   applySettings() {

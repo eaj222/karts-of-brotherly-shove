@@ -104,6 +104,9 @@
         <label class="toggle"><input type="checkbox" id="s-autogas" /> Auto-gas (the kart accelerates for you)</label>
         <label class="toggle"><input type="checkbox" id="s-assist" /> Steering help (keeps you off the walls)</label>
         <label class="toggle"><input type="checkbox" id="s-sound" /> Sound</label>
+        <label class="toggle"><input type="checkbox" id="s-voices" /> Drivers and radio talk out loud</label>
+        <h3>Phone controls</h3>
+        <div id="s-layout" class="grid small"></div>
         <h3>Your progress</h3>
         <p class="note">Progress saves on this device automatically. To move it to another phone, copy your save code and paste it there.</p>
         <div class="row">
@@ -164,18 +167,7 @@
       <div id="hud-feed"></div>
       <div id="hud-speed"><span id="hud-mph">0</span> MPH</div>
       <canvas id="hud-map" width="150" height="150"></canvas>
-      <div id="touch" class="hidden">
-        <div class="tleft">
-          <button data-touch="left">◀</button>
-          <button data-touch="right">▶</button>
-        </div>
-        <div class="tright">
-          <button data-touch="item" class="titem">ITEM</button>
-          <button data-touch="drift" class="tdrift">DRIFT</button>
-          <button data-touch="brake" class="tbrake">BRAKE</button>
-          <button data-touch="gas" class="tgas">GAS</button>
-        </div>
-      </div>
+      <div id="touch" class="hidden"></div>
     </div>
 
     <div id="court" class="hidden">

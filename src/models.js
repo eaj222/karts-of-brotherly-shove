@@ -1,11 +1,28 @@
 // Low-poly models built from simple shapes, so there are no art files to load.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const matCache = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
   if (!matCache.has(key)) matCache.set(key, new THREE.MeshLambertMaterial({ color, ...opts }));
   return matCache.get(key);
+}
+
+// Glossy, rounded parts for karts and drivers so they look like toys, not blocks.
+const kmatCache = new Map();
+export function kmat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!kmatCache.has(key)) kmatCache.set(key, new THREE.MeshPhongMaterial({ color, shininess: 70, specular: '#3a3a3a', ...opts }));
+  return kmatCache.get(key);
+}
+const rgeoCache = new Map();
+export function rbox(w, h, d, color, x = 0, y = 0, z = 0) {
+  const key = `${w},${h},${d}`;
+  if (!rgeoCache.has(key)) rgeoCache.set(key, new RoundedBoxGeometry(w, h, d, 3, Math.min(w, h, d) * 0.22));
+  const m = new THREE.Mesh(rgeoCache.get(key), typeof color === 'string' ? kmat(color) : color);
+  m.position.set(x, y, z);
+  return m;
 }
 
 let dotTex;
@@ -65,41 +82,41 @@ export function sign(text, w, h, opts) {
 function addHat(head, d) {
   const r = 0.28;
   if (d.hair && d.hat !== 'bun') {
-    const hair = new THREE.Mesh(new THREE.SphereGeometry(r * 1.04, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(d.hair));
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(r * 1.04, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), kmat(d.hair));
     hair.rotation.x = -0.35;
     head.add(hair);
   }
   switch (d.hat) {
     case 'paper': {
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.22, 4), mat('#ffffff'));
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.22, 4), kmat('#ffffff'));
       h.position.y = 0.3;
       h.rotation.y = Math.PI / 4;
       head.add(h);
       break;
     }
     case 'bun': {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(d.hair));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.05, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), kmat(d.hair));
       head.add(cap);
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), mat(d.hair));
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), kmat(d.hair));
       bun.position.set(0, 0.22, -0.2);
       head.add(bun);
-      const glasses = box(0.36, 0.05, 0.02, '#222', 0, 0.03, 0.27);
+      const glasses = rbox(0.36, 0.05, 0.02, '#222', 0, 0.03, 0.27);
       head.add(glasses);
       break;
     }
     case 'cap': {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.07, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mat(d.capColor || d.shirt));
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(r * 1.07, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), kmat(d.capColor || d.shirt));
       cap.position.y = 0.04;
       head.add(cap);
-      const brim = box(0.4, 0.04, 0.25, d.capColor || d.shirt, 0, 0.08, 0.28);
+      const brim = rbox(0.4, 0.04, 0.25, d.capColor || d.shirt, 0, 0.08, 0.28);
       head.add(brim);
       break;
     }
     case 'beanie': {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(d.shirt));
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), kmat(d.shirt));
       b.position.y = 0.04;
       head.add(b);
-      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), mat('#ffffff'));
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 10), kmat('#ffffff'));
       pom.position.y = 0.34;
       head.add(pom);
       break;
@@ -107,23 +124,23 @@ function addHat(head, d) {
     case 'plume': {
       const colors = ['#ff3b3b', '#ffcc22', '#2bd16b', '#2b8bff', '#d12bd1'];
       colors.forEach((c, i) => {
-        const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.9, 6), mat(c));
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.9, 6), kmat(c));
         const a = (i - 2) * 0.32;
         f.position.set(Math.sin(a) * 0.25, 0.55, -0.05);
         f.rotation.z = -a * 0.8;
         head.add(f);
       });
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 6, 16), mat('#ffd700'));
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 6, 16), kmat('#ffd700'));
       band.rotation.x = Math.PI / 2;
       band.position.y = 0.12;
       head.add(band);
       break;
     }
     case 'tricorn': {
-      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 3), mat('#1b1b1b'));
+      const t = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 3), kmat('#1b1b1b'));
       t.position.y = 0.24;
       head.add(t);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.18, 10), mat('#1b1b1b'));
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.18, 10), kmat('#1b1b1b'));
       top.position.y = 0.34;
       head.add(top);
       break;
@@ -134,26 +151,26 @@ function addHat(head, d) {
 
 function buildPigeon() {
   const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), mat('#8a8f99'));
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 20, 14), kmat('#8a8f99'));
   body.scale.set(1, 0.9, 1.25);
   body.position.y = 0.3;
   g.add(body);
-  const neck = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.07, 6, 14), mat('#3c8f6e'));
+  const neck = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.07, 6, 14), kmat('#3c8f6e'));
   neck.rotation.x = Math.PI / 2;
   neck.position.set(0, 0.62, 0.12);
   g.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), mat('#6f7480'));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), kmat('#6f7480'));
   head.position.set(0, 0.8, 0.18);
   g.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), mat('#e8a23a'));
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.110, 8), kmat('#e8a23a'));
   beak.rotation.x = Math.PI / 2;
   beak.position.set(0, 0.78, 0.42);
   g.add(beak);
   [-1, 1].forEach((s) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), mat('#ff8a00'));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), kmat('#ff8a00'));
     eye.position.set(s * 0.12, 0.86, 0.32);
     g.add(eye);
-    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.25, 8, 6), mat('#9aa0aa'));
+    const wing = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 10), kmat('#9aa0aa'));
     wing.scale.set(0.35, 0.8, 1.2);
     wing.position.set(s * 0.36, 0.34, 0);
     g.add(wing);
@@ -165,34 +182,34 @@ function buildPigeon() {
 export function buildDriver(d) {
   if (d.special === 'pigeon') return buildPigeon();
   const g = new THREE.Group();
-  const torso = box(0.55, 0.6, 0.38, d.shirt, 0, 0.3, 0);
+  const torso = rbox(0.55, 0.6, 0.38, d.shirt, 0, 0.3, 0);
   g.add(torso);
-  if (d.id === 'joey') g.add(box(0.5, 0.45, 0.02, '#ffffff', 0, 0.25, 0.2)); // apron
-  if (d.id === 'marge') g.add(box(0.56, 0.2, 0.39, '#f2c230', 0, 0.42, 0)); // safety stripe
+  if (d.id === 'joey') g.add(rbox(0.5, 0.45, 0.02, '#ffffff', 0, 0.25, 0.2)); // apron
+  if (d.id === 'marge') g.add(rbox(0.56, 0.2, 0.39, '#f2c230', 0, 0.42, 0)); // safety stripe
   if (d.id === 'sal') {
     [-1, 1].forEach((s) => {
-      const cape = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 6), mat('#ffcc22'));
+      const cape = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.12, 10), kmat('#ffcc22'));
       cape.position.set(s * 0.45, 0.35, -0.1);
       cape.rotation.z = s * 0.9;
       g.add(cape);
     });
   }
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), mat(d.skin));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 18), kmat(d.skin));
   head.position.y = 0.86;
   g.add(head);
   [-1, 1].forEach((s) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), mat('#151515'));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), kmat('#151515'));
     eye.position.set(s * 0.1, 0.04, 0.25);
     head.add(eye);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6), mat(d.shirt));
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.55, 6), kmat(d.shirt));
     arm.position.set(s * 0.32, 0.35, 0.25);
     arm.rotation.x = Math.PI / 2.6;
     g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), mat(d.skin));
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat(d.skin));
     hand.position.set(s * 0.25, 0.25, 0.5);
     g.add(hand);
   });
-  const mouth = box(0.12, 0.03, 0.02, '#6b2a2a', 0, -0.1, 0.27);
+  const mouth = rbox(0.12, 0.03, 0.02, '#6b2a2a', 0, -0.1, 0.27);
   head.add(mouth);
   addHat(head, d);
   g.userData.head = head;
@@ -202,17 +219,21 @@ export function buildDriver(d) {
 // ---------- Karts ----------
 function wheel(type) {
   if (type === 'pretzel') {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.13, 8, 14), mat('#a8642a'));
+    const w = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.13, 12, 24), kmat('#a8642a'));
     w.rotation.y = Math.PI / 2;
-    const salt = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.135, 4, 7), new THREE.MeshLambertMaterial({ color: '#fff', wireframe: true }));
-    salt.rotation.y = Math.PI / 2;
     const g = new THREE.Group();
-    g.add(w, salt);
+    g.add(w);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const salt = rbox(0.07, 0.07, 0.07, '#ffffff', 0, Math.sin(a) * 0.28, Math.cos(a) * 0.28);
+      salt.position.x = 0.12;
+      g.add(salt);
+    }
     return g;
   }
-  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14), mat('#3a3a3a'));
+  const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 24), kmat('#3a3a3a'));
   w.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 8), mat('#6b6b6b'));
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 8), kmat('#6b6b6b'));
   rim.rotation.z = Math.PI / 2;
   const g = new THREE.Group();
   g.add(w, rim);
@@ -239,38 +260,38 @@ export function buildKart(spec) {
 
   switch (spec.kart) {
     case 'hoagie': {
-      const roll = new THREE.Mesh(new THREE.CapsuleGeometry(0.62, 1.6, 6, 12), mat('#d9a35b'));
+      const roll = new THREE.Mesh(new THREE.CapsuleGeometry(0.62, 1.6, 10, 20), kmat('#d9a35b'));
       roll.rotation.x = Math.PI / 2;
       roll.scale.set(1.15, 1, 0.75);
       roll.position.y = 0.55;
       body.add(roll);
-      const lettuce = box(1.5, 0.12, 2.2, '#5bbf3a', 0, 0.62, 0);
+      const lettuce = rbox(1.5, 0.12, 2.2, '#5bbf3a', 0, 0.62, 0);
       body.add(lettuce);
       for (let i = -2; i <= 2; i++) {
-        const tom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 10), mat('#d93a2b'));
+        const tom = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 10), kmat('#d93a2b'));
         tom.rotation.z = Math.PI / 2;
         tom.position.set(i % 2 ? 0.74 : -0.74, 0.66, i * 0.4);
         body.add(tom);
       }
-      const stripe = box(1.45, 0.08, 0.5, paint, 0, 0.98, 0.95);
+      const stripe = rbox(1.45, 0.08, 0.5, paint, 0, 0.98, 0.95);
       body.add(stripe);
       seatY = 0.75;
       break;
     }
     case 'icecart': {
-      const cart = box(1.5, 0.7, 2.2, '#f7f7f7', 0, 0.6, 0);
+      const cart = rbox(1.5, 0.7, 2.2, '#f7f7f7', 0, 0.6, 0);
       body.add(cart);
-      body.add(box(1.52, 0.18, 2.22, paint, 0, 0.75, 0));
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.8, 6), mat('#bbbbbb'));
+      body.add(rbox(1.52, 0.18, 2.22, paint, 0, 0.75, 0));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.12, 10), kmat('#bbbbbb'));
       pole.position.set(0, 1.55, -0.9);
       body.add(pole);
       const umb = new THREE.Mesh(
         new THREE.ConeGeometry(1.2, 0.5, 12, 1, true),
-        new THREE.MeshLambertMaterial({ map: stripedTexture(paint, '#ffffff', 12), side: THREE.DoubleSide }),
+        new THREE.MeshPhongMaterial({ shininess: 50, map: stripedTexture(paint, '#ffffff', 12), side: THREE.DoubleSide }),
       );
       umb.position.set(0, 2.45, -0.9);
       body.add(umb);
-      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.12, 12), mat('#ff7ab8'));
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.12, 12), kmat('#ff7ab8'));
       lid.position.set(0.45, 1.0, 0.7);
       body.add(lid);
       seatY = 0.8;
@@ -278,10 +299,10 @@ export function buildKart(spec) {
       break;
     }
     case 'bus': {
-      const shell = box(1.6, 1.15, 2.7, '#f2e6c9', 0, 0.85, 0);
+      const shell = rbox(1.6, 1.15, 2.7, '#f2e6c9', 0, 0.85, 0);
       body.add(shell);
-      body.add(box(1.62, 0.22, 2.72, paint, 0, 0.6, 0));
-      body.add(box(1.62, 0.3, 1.6, '#24333f', 0, 1.15, 0.3));
+      body.add(rbox(1.62, 0.22, 2.72, paint, 0, 0.6, 0));
+      body.add(rbox(1.62, 0.3, 1.6, '#24333f', 0, 1.15, 0.3));
       const route = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.28), new THREE.MeshBasicMaterial({ map: textTexture('JAWN', { bg: '#111', fg: '#ffb000', w: 256, h: 64, font: 'bold 48px monospace' }) }));
       route.position.set(0, 1.27, 1.36);
       body.add(route);
@@ -291,14 +312,14 @@ export function buildKart(spec) {
     }
     default: {
       // Flattop grill
-      const base = box(1.6, 0.4, 2.5, paint, 0, 0.45, 0);
+      const base = rbox(1.6, 0.4, 2.5, paint, 0, 0.45, 0);
       body.add(base);
-      body.add(box(1.5, 0.08, 1.0, '#2a2a2a', 0, 0.7, 0.65));
+      body.add(rbox(1.5, 0.08, 1.0, '#2a2a2a', 0, 0.7, 0.65));
       for (let i = 0; i < 6; i++) {
-        body.add(box(0.18, 0.06, 0.12, i % 2 ? '#8b5a2b' : '#f2e0a0', -0.5 + i * 0.2, 0.77, 0.55 + (i % 3) * 0.15));
+        body.add(rbox(0.18, 0.06, 0.12, i % 2 ? '#8b5a2b' : '#f2e0a0', -0.5 + i * 0.2, 0.77, 0.55 + (i % 3) * 0.15));
       }
-      body.add(box(1.62, 0.12, 0.14, '#c0c0c0', 0, 0.62, 1.26));
-      const spat = box(0.08, 0.04, 0.6, '#c0c0c0', 0.65, 0.95, -0.7);
+      body.add(rbox(1.62, 0.12, 0.14, '#c0c0c0', 0, 0.62, 1.26));
+      const spat = rbox(0.08, 0.04, 0.6, '#c0c0c0', 0.65, 0.95, -0.7);
       spat.rotation.x = -0.6;
       body.add(spat);
       seatY = 0.62;
@@ -306,8 +327,8 @@ export function buildKart(spec) {
   }
 
   // Seat and steering wheel
-  body.add(box(0.7, 0.25, 0.6, '#222', 0, seatY - 0.05, seatZ - 0.2));
-  const steer = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), mat('#111'));
+  body.add(rbox(0.7, 0.25, 0.6, '#222', 0, seatY - 0.05, seatZ - 0.2));
+  const steer = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 6, 12), kmat('#111'));
   steer.position.set(0, seatY + 0.3, seatZ + 0.62);
   steer.rotation.x = -1.15;
   body.add(steer);
@@ -476,11 +497,11 @@ export function waveFlag(betsy, t, energy) {
 
 export function buildCar(color) {
   const g = new THREE.Group();
-  g.add(box(2.0, 0.8, 4.4, color, 0, 0.7, 0));
-  g.add(box(1.8, 0.7, 2.2, color, 0, 1.4, -0.2));
-  g.add(box(1.82, 0.5, 2.0, '#2a3a4a', 0, 1.45, -0.2));
+  g.add(rbox(2.0, 0.8, 4.4, color, 0, 0.7, 0));
+  g.add(rbox(1.8, 0.7, 2.2, color, 0, 1.4, -0.2));
+  g.add(rbox(1.82, 0.5, 2.0, '#2a3a4a', 0, 1.45, -0.2));
   [[-0.95, 1.4], [0.95, 1.4], [-0.95, -1.4], [0.95, -1.4]].forEach(([x, z]) => {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 10), mat('#1a1a1a'));
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 10), kmat('#1a1a1a'));
     w.rotation.z = Math.PI / 2;
     w.position.set(x, 0.38, z);
     g.add(w);
@@ -490,15 +511,15 @@ export function buildCar(color) {
 
 export function buildBus() {
   const g = new THREE.Group();
-  g.add(box(3.0, 2.9, 12, '#f2e6c9', 0, 1.9, 0));
-  g.add(box(3.02, 0.5, 12.02, '#8a1f2b', 0, 1.1, 0));
-  g.add(box(3.04, 0.9, 10, '#24333f', 0, 2.5, -0.5));
-  g.add(box(2.6, 0.9, 0.05, '#24333f', 0, 2.4, 6.01));
+  g.add(rbox(3.0, 2.9, 12, '#f2e6c9', 0, 1.9, 0));
+  g.add(rbox(3.02, 0.5, 12.02, '#8a1f2b', 0, 1.1, 0));
+  g.add(rbox(3.04, 0.9, 10, '#24333f', 0, 2.5, -0.5));
+  g.add(rbox(2.6, 0.9, 0.05, '#24333f', 0, 2.4, 6.01));
   const route = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.45), new THREE.MeshBasicMaterial({ map: textTexture('47 JAWN', { bg: '#111', fg: '#ffb000', w: 512, h: 96, font: 'bold 70px monospace' }) }));
   route.position.set(0, 3.15, 6.02);
   g.add(route);
   [[-1.4, 4], [1.4, 4], [-1.4, -4], [1.4, -4]].forEach(([x, z]) => {
-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 12), mat('#1a1a1a'));
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.4, 12), kmat('#1a1a1a'));
     w.rotation.z = Math.PI / 2;
     w.position.set(x, 0.55, z);
     g.add(w);

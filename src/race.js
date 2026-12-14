@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ROAD_HALF, WALL } from './track.js';
 import { buildKart, buildPigeonFlock, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
+import { customVoice } from './audio.js';
 import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES } from './data.js';
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -58,7 +59,8 @@ class Kart {
 }
 
 export class Race {
-  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input }) {
+  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input, voice }) {
+    this.voice = voice;
     this.scene = scene;
     this.camera = camera;
     this.track = track;
@@ -116,14 +118,26 @@ export class Race {
     for (const f of this.flocks) this.scene.remove(f.mesh);
     this.scene.remove(this.particles.points);
     this.sound.stopEngine();
+    this.voice?.stop();
   }
 
   radio([who, line]) {
     this.hud.radio(who, line);
+    if (/air horn/i.test(line)) this.sound.horn();
+    else this.voice?.say(line, who, 2);
   }
 
-  popup(text, color) {
+  // Big on-screen line, also spoken. By default it's the player's own driver talking.
+  popup(text, color, speaker = 'player') {
     this.hud.popup(text, color);
+    this.speak(text, speaker, 3);
+  }
+
+  speak(text, speaker, priority) {
+    if (!this.voice || !speaker) return;
+    if (speaker === 'player') speaker = this.player.spec.driver;
+    if (typeof speaker === 'object') this.voice.say(text, speaker.id, priority, customVoice(speaker));
+    else this.voice.say(text, speaker, priority);
   }
 
   // ---------- Main update ----------
@@ -188,11 +202,11 @@ export class Race {
       if (k.isPlayer) {
         if (k.gasSince != null && k.gasSince >= 2.55) {
           this.boost(k, 1.3);
-          this.popup('ROCKET START!', '#ffb000');
+          this.popup('ROCKET START!', '#ffb000', 'announcer');
         } else if (k.gasSince != null && k.gasSince < 2.0) {
           k.stallT = 1.0;
           this.sound.bell(true);
-          this.popup('Stalled! Too early, jawn.', '#ff6060');
+          this.popup('Stalled! Too early, jawn.', '#ff6060', 'announcer');
         }
       } else if (Math.random() < this.diff.aiItemSkill * 0.6) {
         this.boost(k, 1.0);
@@ -403,7 +417,7 @@ export class Race {
             k.hitCooldown = 0.5;
             if (k.isPlayer) {
               this.sound.hit();
-              if (o.heavy && this.popupCooldown <= 0) { this.popup('Step to the rear!', '#ffffff'); this.popupCooldown = 3; }
+              if (o.heavy && this.popupCooldown <= 0) { this.popup('Step to the rear!', '#ffffff', 'bigdee'); this.popupCooldown = 3; }
             }
           }
         }
@@ -499,8 +513,8 @@ export class Race {
       else if (k.isPlayer) {
         if (k.lap === 2) this.radio(pick(RADIO.lap2));
         if (k.lap === LAPS) {
-          this.radio(pick(RADIO.final));
           this.hud.countdown('FINAL LAP!');
+          this.radio(pick(RADIO.final));
         }
       }
     } else if (k.prevS < L * 0.25 && k.s > L * 0.75) {
@@ -594,7 +608,8 @@ export class Race {
     this.courtCount = (this.courtCount || 0) + 1;
     if (k.isPlayer) {
       this.sound.gavel();
-      this.hud.court(true);
+      const line = this.hud.court(true);
+      this.speak(line, 'judge', 3);
       if (this.radioCooldown <= 0) {
         this.radio(pick(RADIO.court));
         this.radioCooldown = 10;
@@ -748,7 +763,7 @@ export class Race {
           m.position.set(k.x, k.y + 2, k.z);
           this.scene.add(m);
           this.flocks.push({ owner: k, target, mesh: m, t: 0, landed: false });
-          if (k.isPlayer) this.popup(`Pigeons on ${target.name}!`, '#cccccc');
+          if (k.isPlayer) this.popup(`Pigeons on ${target.name}!`, '#cccccc', 'announcer');
         }
         break;
       }
@@ -798,7 +813,7 @@ export class Race {
     if (target.shieldT > 0) {
       target.shieldT = 0;
       if (target.lid) { target.mesh.remove(target.lid); target.lid = null; }
-      if (target.isPlayer) this.popup('Blocked by the trash lid!', '#cccccc');
+      if (target.isPlayer) this.popup('Blocked by the trash lid!', '#cccccc', 'announcer');
       this.sound.blip(300, 0.1, 'square', 0.1);
       return true;
     }
@@ -816,10 +831,16 @@ export class Race {
     if (target.isPlayer) {
       this.sound.hit();
       this.popup(pick(LINGO.wipeout), '#ff6060');
-      if (by && !by.isPlayer) this.hud.feed(`${by.name}: “${pick(by.spec.driver.lines)}”`);
+      if (by && !by.isPlayer) {
+        const line = pick(by.spec.driver.lines);
+        this.hud.feed(`${by.name}: “${line}”`);
+        setTimeout(() => this.speak(line, by.spec.driver, 1), 1400);
+      }
     } else if (by && by.isPlayer) {
       this.popup(pick(LINGO.hit), '#7dff7d');
-      this.hud.feed(`${target.name}: “${pick(LINGO.wipeout)}”`);
+      const line = pick(LINGO.wipeout);
+      this.hud.feed(`${target.name}: “${line}”`);
+      setTimeout(() => this.speak(line, target.spec.driver, 1), 1400);
     }
     return true;
   }

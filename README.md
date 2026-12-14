@@ -13,7 +13,7 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 - **6 drivers**: Joey Flattop, Nonna Rosa, Big Dee, Strutter Sal, Pidge and Meter Marge, plus a racer creator for your own driver and kart.
 - **4 karts** (Flattop Grill, Hoagie Roll, Water Ice Cart, Mini Bus), 2 wheel sets, custom paint and license plates.
 - **9 items**: Cheesesteak, Six-Foot Hoagie, Trash Can Lid, Pretzel Boomerang, Wooder Balloon, Battery Barrage, Pothole, Mustard Slick and Pigeon Flock.
-- **Jawn FM** radio crew calling the race, plus Philly lingo pop-ups.
+- **Jawn FM** radio crew calling the race, plus Philly lingo. Drivers and hosts say their lines out loud using the device's built-in voices (each driver has their own pitch and pace).
 - **3 difficulty levels** (Plain, Wit, Whiz Wit), auto-gas and steering help.
 - **Auto-save** on the device, with a save code to move progress between phones.
 
@@ -23,7 +23,7 @@ Everything is drawn with simple shapes in code and every sound is synthesized, s
 
 | Action | Keyboard | Phone |
 | --- | --- | --- |
-| Steer | Arrows or A/D | ◀ ▶ buttons |
+| Steer | Arrows or A/D | ◀ under the left thumb, ▶ under the right (or a joystick, in Settings) |
 | Gas / brake | Up/W, Down/S | Auto-gas is on by default, BRAKE button |
 | Drift (hold, release for boost) | Space | DRIFT |
 | Use item | E or Shift | ITEM |
