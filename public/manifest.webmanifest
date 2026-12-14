@@ -1,0 +1,16 @@
+{
+  "name": "Karts of Brotherly Shove",
+  "short_name": "Brotherly Shove",
+  "description": "An original Philly kart racer. No love lost on Broad Street.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#004c54",
+  "theme_color": "#004c54",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

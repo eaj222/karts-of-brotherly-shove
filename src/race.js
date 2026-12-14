@@ -1,0 +1,995 @@
+// One race on Broad Street Run: karts, driving, computer racers, items,
+// the Liberty Bell start, laps, Stadium Court and the finish.
+import * as THREE from 'three';
+import { ROAD_HALF, WALL } from './track.js';
+import { buildKart, buildPigeonFlock, mat, waveFlag } from './models.js';
+import { Particles } from './particles.js';
+import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES } from './data.js';
+
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const wrapAngle = (a) => {
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+};
+
+function weightedPick(table) {
+  const entries = Object.entries(table);
+  const total = entries.reduce((a, [, w]) => a + w, 0);
+  let r = Math.random() * total;
+  for (const [k, w] of entries) {
+    r -= w;
+    if (r <= 0) return k;
+  }
+  return entries[0][0];
+}
+
+class Kart {
+  constructor(spec, isPlayer) {
+    this.spec = spec;
+    this.name = spec.driver.name;
+    this.isPlayer = isPlayer;
+    const wc = WEIGHT_CLASSES[spec.driver.weight] || WEIGHT_CLASSES.medium;
+    const kb = KART_BODIES[spec.kart] || KART_BODIES.grill;
+    this.top = wc.top + kb.top;
+    this.accel = wc.accel + kb.accel;
+    this.turn = wc.turn + kb.turn;
+    this.mass = wc.mass + kb.mass;
+    this.mesh = buildKart(spec);
+    this.x = 0; this.z = 0; this.y = 0; this.vy = 0;
+    this.heading = 0; this.speed = 0;
+    this.s = 0; this.idx = -1; this.lat = 0; this.lap = 0; this.prevS = 0;
+    this.item = null; this.itemUses = 0; this.rollT = 0;
+    this.tokens = 0;
+    this.boostT = 0; this.spinT = 0; this.spinAngle = 0; this.slowT = 0; this.stallT = 0;
+    this.shieldT = 0; this.invulnT = 0; this.offroadT = 0; this.courtT = 0;
+    this.driftDir = 0; this.driftCharge = 0; this.driftHeld = false;
+    this.lastSlopeV = 0; this.lastGoodS = 0;
+    this.finished = false; this.finishTime = 0; this.lapStart = 0; this.lapTimes = [];
+    this.place = 1; this.washed = false; this.hitCooldown = 0;
+    this.aiTopMul = 1; this.lane = 0; this.laneT = 0; this.aiItemT = 2;
+    this.lid = null;
+  }
+
+  get progress() {
+    return this.lap * 100000 + this.s;
+  }
+}
+
+export class Race {
+  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input }) {
+    this.scene = scene;
+    this.camera = camera;
+    this.track = track;
+    this.hud = hud;
+    this.sound = sound;
+    this.input = input;
+    this.settings = settings;
+    this.diff = DIFFICULTIES[difficulty] || DIFFICULTIES.wit;
+    this.difficulty = difficulty;
+    this.particles = new Particles(scene);
+    this.projectiles = [];
+    this.traps = [];
+    this.flocks = [];
+    this.time = 0;
+    this.raceTime = 0;
+    this.state = 'countdown';
+    this.rings = 0;
+    this.finishOrder = [];
+    this.radioCooldown = 0;
+    this.popupCooldown = 0;
+    this.hunosLap = -1;
+    this.lastPlace = 8;
+    this.betsyEnergy = 0;
+    this.camPos = new THREE.Vector3();
+    this.camLook = new THREE.Vector3();
+
+    this.karts = [];
+    const all = [{ spec: playerSpec, player: true }, ...opponents.map((o) => ({ spec: o, player: false }))];
+    // Player starts at the back of the grid, like an underdog should.
+    const order = [...all.slice(1), all[0]];
+    order.forEach((entry, i) => {
+      const k = new Kart(entry.spec, entry.player);
+      const row = Math.floor(i / 2);
+      const col = i % 2 ? 1 : -1;
+      const s = track.length - 8 - row * 7;
+      const p = track.point(s, col * 4.5);
+      k.x = p.x; k.z = p.z; k.heading = p.heading;
+      k.s = s; k.prevS = s; k.lastGoodS = s; k.lap = 0;
+      k.laneSide = col;
+      k.lane = col * (3.6 + Math.random() * 3.4);
+      scene.add(k.mesh);
+      this.karts.push(k);
+    });
+    this.player = this.karts.find((k) => k.isPlayer);
+    this.placeKarts();
+    this.snapCamera();
+    this.hud.showRace(this);
+    this.radio(pick(RADIO.intro));
+  }
+
+  dispose() {
+    for (const k of this.karts) this.scene.remove(k.mesh);
+    for (const p of this.projectiles) this.scene.remove(p.mesh);
+    for (const t of this.traps) this.scene.remove(t.mesh);
+    for (const f of this.flocks) this.scene.remove(f.mesh);
+    this.scene.remove(this.particles.points);
+    this.sound.stopEngine();
+  }
+
+  radio([who, line]) {
+    this.hud.radio(who, line);
+  }
+
+  popup(text, color) {
+    this.hud.popup(text, color);
+  }
+
+  // ---------- Main update ----------
+  update(dt) {
+    dt = Math.min(dt, 1 / 20);
+    this.time += dt;
+    this.radioCooldown -= dt;
+    this.popupCooldown -= dt;
+    const playerInput = this.input.read(this.settings.autoGas && this.state !== 'countdown');
+
+    if (this.state === 'countdown') this.updateCountdown(playerInput);
+    else this.raceTime += dt;
+
+    for (const k of this.karts) {
+      let ctrl;
+      if (this.state === 'countdown') ctrl = { steer: 0, gas: false, brake: false, drift: false, item: false };
+      else if (k.isPlayer && !k.finished && !this.autopilot) ctrl = this.assist(k, playerInput);
+      else ctrl = this.aiControl(k, dt);
+      this.updateKart(k, ctrl, dt);
+    }
+    this.collideKarts();
+    this.updateProjectiles(dt);
+    this.updateTraps(dt);
+    this.updateFlocks(dt);
+    this.particles.update(dt);
+    this.rank();
+    this.updateBetsy(dt);
+    this.updateCamera(dt);
+    this.placeKarts();
+    this.hud.updateRace(this);
+    const p = this.player;
+    this.sound.setEngine(clamp(Math.abs(p.speed) / 30, 0, 1.3), p.boostT > 0);
+  }
+
+  updateCountdown(inp) {
+    const t = this.time;
+    const p = this.player;
+    // The Liberty Bell rings at 1s, 2s and 3s. The third ring is GO.
+    const ringAt = [1.0, 2.0, 3.0];
+    if (this.rings < 3 && t >= ringAt[this.rings]) {
+      this.rings++;
+      this.sound.bell(this.rings < 3);
+      this.track.bell.userData.swing = 1;
+      this.hud.countdown(this.rings < 3 ? `DING ${this.rings}` : 'GO!');
+      if (this.rings === 3) this.go();
+    }
+    if (inp.gas) {
+      if (p.gasSince == null) p.gasSince = t;
+    } else p.gasSince = null;
+    const swing = this.track.bell.userData;
+    if (swing.swing) {
+      swing.swing = Math.max(0, swing.swing - 0.012);
+    }
+  }
+
+  go() {
+    this.state = 'racing';
+    this.raceTime = 0;
+    this.sound.startEngine();
+    for (const k of this.karts) {
+      k.lapStart = 0;
+      if (k.isPlayer) {
+        if (k.gasSince != null && k.gasSince >= 2.55) {
+          this.boost(k, 1.3);
+          this.popup('ROCKET START!', '#ffb000');
+        } else if (k.gasSince != null && k.gasSince < 2.0) {
+          k.stallT = 1.0;
+          this.sound.bell(true);
+          this.popup('Stalled! Too early, jawn.', '#ff6060');
+        }
+      } else if (Math.random() < this.diff.aiItemSkill * 0.6) {
+        this.boost(k, 1.0);
+      }
+    }
+  }
+
+  // Steering help keeps newer players off the walls.
+  assist(k, inp) {
+    if (!this.settings.steerAssist) return inp;
+    const f = this.track.frame(k.s + 10);
+    const want = Math.atan2(f.tx, f.tz);
+    const diff = wrapAngle(want - k.heading);
+    let steer = inp.steer;
+    const edge = k.lat / WALL;
+    if (Math.abs(inp.steer) < 0.1) steer = clamp(-diff * 1.5 + edge * 0.6, -0.6, 0.6);
+    else steer = clamp(inp.steer + edge * 0.3, -1, 1);
+    return { ...inp, steer };
+  }
+
+  // ---------- Kart physics ----------
+  boost(k, t) {
+    k.boostT = Math.max(k.boostT, t);
+    k.speed = Math.max(k.speed, k.top + 4);
+    if (k.isPlayer) this.sound.boost();
+  }
+
+  updateKart(k, c, dt) {
+    const tr = this.track;
+    if (k.courtT > 0) {
+      k.courtT -= dt;
+      if (k.courtT <= 0) this.respawn(k);
+      return;
+    }
+    k.hitCooldown -= dt;
+    k.invulnT -= dt;
+    if (k.shieldT > 0) k.shieldT -= dt;
+
+    // Item roulette
+    if (k.rollT > 0) {
+      k.rollT -= dt;
+      if (k.rollT <= 0) {
+        k.itemUses = ITEMS[k.item].uses;
+        if (k.isPlayer) this.sound.pickup();
+      }
+    }
+    if (c.item && k.item && k.rollT <= 0 && !k.finished) this.useItem(k);
+
+    let top = (k.top + k.tokens * 0.3) * k.aiTopMul;
+    if (k.boostT > 0) {
+      top += 9;
+      k.boostT -= dt;
+      if (Math.random() < 0.7) {
+        const bx = k.x - Math.sin(k.heading) * 1.6;
+        const bz = k.z - Math.cos(k.heading) * 1.6;
+        this.particles.emit(bx, k.y + 0.6, bz, 2, { color: Math.random() > 0.5 ? '#ff8a00' : '#ffe14d', speed: 2, up: 1, life: 0.3, gravity: 0 });
+      }
+    }
+    if (k.slowT > 0) { top *= 0.6; k.slowT -= dt; }
+    const offroad = Math.abs(k.lat) > ROAD_HALF + 0.6;
+    if (offroad && k.boostT <= 0) top *= 0.62;
+
+    let { steer, gas, brake } = c;
+    if (k.spinT > 0) {
+      k.spinT -= dt;
+      steer = 0; gas = false; brake = false;
+      k.spinAngle += dt * 13;
+      k.speed *= 1 - 2.4 * dt;
+      k.driftDir = 0;
+    } else {
+      k.spinAngle *= 1 - Math.min(1, dt * 10);
+    }
+    if (k.stallT > 0) { k.stallT -= dt; gas = false; }
+    if (k.finished && k.isPlayer) { gas = true; }
+
+    const grounded = k.vy <= 0 && k.y <= tr.ground(k.s) + 0.05;
+
+    // Throttle and brakes
+    if (grounded) {
+      if (gas) {
+        if (k.speed < top) k.speed += k.accel * dt * (1 - 0.45 * Math.max(0, k.speed) / top);
+        else k.speed -= (k.speed - top) * 1.6 * dt;
+      } else if (brake) {
+        k.speed -= (k.speed > 0 ? 28 : 10) * dt;
+        k.speed = Math.max(k.speed, -8);
+      } else {
+        k.speed -= Math.sign(k.speed) * Math.min(Math.abs(k.speed), 7 * dt);
+        if (k.speed > top) k.speed -= (k.speed - top) * 1.6 * dt;
+      }
+    }
+
+    // Drift: hop into a slide, build sparks, release for a boost.
+    if (c.drift && !k.driftHeld && grounded && k.speed > 10 && k.spinT <= 0) {
+      k.vy = 3.2;
+      if (Math.abs(steer) > 0.25) {
+        k.driftDir = Math.sign(steer);
+        k.driftCharge = 0;
+      }
+    }
+    k.driftHeld = c.drift;
+    if (k.driftDir !== 0) {
+      if (!c.drift || k.speed < 8) {
+        const ch = k.driftCharge;
+        if (ch > 2.6) { this.boost(k, 1.3); if (k.isPlayer) this.popup(pick(LINGO.boost), '#ff8a00'); }
+        else if (ch > 1.6) this.boost(k, 0.9);
+        else if (ch > 0.8) this.boost(k, 0.5);
+        k.driftDir = 0;
+        k.driftCharge = 0;
+      } else if (grounded) {
+        k.driftCharge += dt * (1 + 0.6 * Math.abs(steer));
+        const ch = k.driftCharge;
+        const col = ch > 2.6 ? '#ff7a00' : ch > 1.6 ? '#ffe14d' : ch > 0.8 ? '#4dff6a' : '#cccccc';
+        const sx = k.x - Math.sin(k.heading) * 1.2;
+        const sz = k.z - Math.cos(k.heading) * 1.2;
+        this.particles.emit(sx, k.y + 0.3, sz, 1, { color: col, speed: 3, up: 2, life: 0.35, spread: 1.6 });
+      }
+    }
+
+    // Turning
+    const speedFactor = clamp(Math.abs(k.speed) / 9, 0, 1) * (k.speed < 0 ? -1 : 1);
+    let turnRate;
+    if (k.driftDir !== 0) turnRate = k.turn * (k.driftDir * 0.72 + steer * 0.5) * speedFactor;
+    else turnRate = k.turn * steer * speedFactor * (k.boostT > 0 ? 0.85 : 1);
+    if (!grounded) turnRate *= 0.45;
+    k.heading -= turnRate * dt;
+
+    // Move
+    k.x += Math.sin(k.heading) * k.speed * dt;
+    k.z += Math.cos(k.heading) * k.speed * dt;
+
+    const nr = tr.nearest(k.x, k.z, k.idx);
+    k.idx = nr.i;
+    k.prevS = k.s;
+    k.s = nr.s;
+    k.lat = nr.lat;
+
+    // Vertical: ramps, jumps, the pit.
+    const g = tr.ground(k.s);
+    if (k.vy > 0 || k.y > g + 0.05) {
+      k.vy -= 28 * dt;
+      k.y += k.vy * dt;
+      if (k.y <= g && g > -10) {
+        if (k.vy < -6 && k.isPlayer) this.particles.emit(k.x, k.y + 0.2, k.z, 10, { color: '#bbbbbb', speed: 5, up: 1.5, life: 0.4 });
+        k.y = g;
+        k.vy = 0;
+      }
+    } else if (g < k.y - 0.25) {
+      k.vy = k.lastSlopeV;
+    } else {
+      k.lastSlopeV = (g - k.y) / dt;
+      k.y = g;
+    }
+    if (k.y < -6) {
+      this.sendToCourt(k, tr.ramp0 - 40);
+      return;
+    }
+
+    // Walls
+    const lim = WALL - 0.9;
+    if (Math.abs(k.lat) > lim) {
+      const f = tr.frame(k.s);
+      const over = k.lat - Math.sign(k.lat) * lim;
+      k.x -= f.nx * over;
+      k.z -= f.nz * over;
+      k.lat -= over;
+      const along = Math.atan2(f.tx, f.tz);
+      const d = wrapAngle(along - k.heading);
+      if (Math.abs(d) < Math.PI / 2) k.heading += d * 0.2;
+      if (Math.abs(k.speed) > 12 && k.hitCooldown <= 0) {
+        k.hitCooldown = 0.5;
+        if (k.isPlayer) this.sound.hit();
+      }
+      k.speed *= 1 - 1.5 * dt;
+    }
+
+    // Stadium Court: off the road too long.
+    if (offroad && grounded) {
+      k.offroadT += dt;
+      if (k.offroadT > 3.2) {
+        this.sendToCourt(k, k.lastGoodS);
+        return;
+      }
+      if (k.isPlayer && k.offroadT > 1.6) this.hud.warn('Get back on the road or it’s Stadium Court!');
+    } else {
+      k.offroadT = 0;
+      if (grounded && !tr.inPit(k.s) && (k.s < tr.ramp0 - 50 || k.s > tr.pit1 + 5)) k.lastGoodS = k.s;
+    }
+
+    this.collideObstacles(k);
+    this.pickups(k);
+    this.laps(k);
+  }
+
+  collideObstacles(k) {
+    for (const o of this.track.obstacles) {
+      const dx = k.x - o.x;
+      const dz = k.z - o.z;
+      const r = o.r + 1.1;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < r * r && k.y < 3) {
+        const d = Math.sqrt(d2) || 0.01;
+        k.x = o.x + (dx / d) * r;
+        k.z = o.z + (dz / d) * r;
+        const into = (Math.sin(k.heading) * -dx + Math.cos(k.heading) * -dz) / d;
+        if (into > 0.3) {
+          k.speed *= o.heavy ? 0.3 : 0.55;
+          if (k.hitCooldown <= 0) {
+            k.hitCooldown = 0.5;
+            if (k.isPlayer) {
+              this.sound.hit();
+              if (o.heavy && this.popupCooldown <= 0) { this.popup('Step to the rear!', '#ffffff'); this.popupCooldown = 3; }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  collideKarts() {
+    const ks = this.karts;
+    for (let i = 0; i < ks.length; i++) {
+      for (let j = i + 1; j < ks.length; j++) {
+        const a = ks[i];
+        const b = ks[j];
+        if (a.courtT > 0 || b.courtT > 0 || Math.abs(a.y - b.y) > 2) continue;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 2.5 * 2.5 && d2 > 0.0001) {
+          const d = Math.sqrt(d2);
+          const over = 2.5 - d;
+          const tot = a.mass + b.mass;
+          const nx = dx / d;
+          const nz = dz / d;
+          a.x -= nx * over * (b.mass / tot);
+          a.z -= nz * over * (b.mass / tot);
+          b.x += nx * over * (a.mass / tot);
+          b.z += nz * over * (a.mass / tot);
+          if ((a.isPlayer || b.isPlayer) && a.hitCooldown <= 0) {
+            this.sound.blip(160, 0.08, 'triangle', 0.15);
+            a.hitCooldown = 0.3;
+          }
+        }
+      }
+    }
+  }
+
+  pickups(k) {
+    const tr = this.track;
+    for (const sl of tr.itemSlots) {
+      if (sl.cooldown > 0) continue;
+      if ((k.x - sl.x) ** 2 + (k.z - sl.z) ** 2 < 2.4 * 2.4 && k.y < 3) {
+        sl.cooldown = 2.5;
+        sl.mesh.visible = false;
+        this.particles.emit(sl.x, 1, sl.z, 12, { color: '#d9b07a', speed: 6, up: 3, life: 0.5 });
+        if (!k.item) {
+          const bucket = k.place <= 2 ? 'front' : k.place >= 6 ? 'back' : 'middle';
+          k.item = weightedPick(ITEM_ODDS[bucket]);
+          k.rollT = 1.0;
+          k.aiItemT = 0.8 + Math.random() * 2.5;
+          if (k.isPlayer) this.sound.blip(500, 0.05);
+        }
+      }
+    }
+    for (const tk of tr.tokenSpots) {
+      if (tk.cooldown > 0) continue;
+      if ((k.x - tk.x) ** 2 + (k.z - tk.z) ** 2 < 2.0 * 2.0 && k.y < 3) {
+        tk.cooldown = 9;
+        tk.mesh.visible = false;
+        if (k.tokens < 10) k.tokens++;
+        if (k.isPlayer) this.sound.token();
+      }
+    }
+    const grounded = k.y < 0.3;
+    if (grounded) {
+      for (const pd of tr.boostPads) {
+        let ds = k.s - pd.s;
+        if (ds > tr.length / 2) ds -= tr.length;
+        if (ds < -tr.length / 2) ds += tr.length;
+        if (Math.abs(ds) < pd.halfL && Math.abs(k.lat - pd.lat) < pd.halfW) this.boost(k, 0.8);
+      }
+    }
+    if (tr.inWash(k.s)) {
+      if (!k.washed) {
+        k.washed = true;
+        k.slowT = 0;
+        this.boost(k, 0.6);
+        if (k.isPlayer) {
+          this.sound.splash();
+          this.popup(pick(LINGO.shiny), '#7fd6ff');
+        }
+      }
+      if (Math.random() < 0.5) this.particles.emit(k.x, 2.5, k.z, 3, { color: '#e8f8ff', speed: 4, up: 1, life: 0.5 });
+    } else k.washed = false;
+  }
+
+  laps(k) {
+    const L = this.track.length;
+    if (k.prevS > L * 0.75 && k.s < L * 0.25) {
+      k.lap++;
+      if (k.lap >= 2) k.lapTimes.push(this.raceTime - k.lapStart);
+      k.lapStart = this.raceTime;
+      if (k.lap > LAPS && !k.finished) this.finish(k);
+      else if (k.isPlayer) {
+        if (k.lap === 2) this.radio(pick(RADIO.lap2));
+        if (k.lap === LAPS) {
+          this.radio(pick(RADIO.final));
+          this.hud.countdown('FINAL LAP!');
+        }
+      }
+    } else if (k.prevS < L * 0.25 && k.s > L * 0.75) {
+      k.lap--;
+    }
+  }
+
+  finish(k) {
+    k.finished = true;
+    k.finishTime = this.raceTime;
+    this.finishOrder.push(k);
+    this.betsyEnergy = 1;
+    if (k.isPlayer) {
+      const place = this.finishOrder.length;
+      this.sound.bell();
+      setTimeout(() => this.sound.bell(), 450);
+      if (place === 1) {
+        this.radio(pick(RADIO.finishWin));
+        this.popup(pick(LINGO.win), '#ffd700');
+      } else {
+        this.radio(pick(RADIO.finishLose));
+        this.popup(place <= 3 ? 'Podium, jawn!' : pick(LINGO.lose), '#ffffff');
+      }
+      for (let n = 0; n < 8; n++) {
+        this.particles.emit(k.x, 4, k.z, 20, { color: pick(['#b22234', '#ffffff', '#3c3b6e', '#ffd700']), speed: 10, up: 6, life: 1.6, gravity: 6, spread: 8 });
+      }
+      this.state = 'finished';
+      this.hud.countdown(place === 1 ? 'YOU WIN!' : `${ordinal(place)} PLACE`);
+      setTimeout(() => this.onFinished && this.onFinished(this.results()), 3200);
+    }
+  }
+
+  results() {
+    const avg = 24;
+    const rows = this.karts.map((k) => {
+      let time = k.finishTime;
+      if (!k.finished) {
+        const remain = (LAPS + 1 - k.lap) * this.track.length - k.s;
+        time = this.raceTime + Math.max(0, remain) / avg;
+      }
+      return { name: k.name, isPlayer: k.isPlayer, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
+    });
+    rows.sort((a, b) => {
+      if (a.done && b.done) return a.time - b.time;
+      if (a.done) return -1;
+      if (b.done) return 1;
+      return a.time - b.time;
+    });
+    return rows;
+  }
+
+  rank() {
+    const sorted = [...this.karts].sort((a, b) => {
+      if (a.finished && b.finished) return a.finishTime - b.finishTime;
+      if (a.finished) return -1;
+      if (b.finished) return 1;
+      return b.progress - a.progress;
+    });
+    sorted.forEach((k, i) => { k.place = i + 1; });
+    const p = this.player;
+    if (this.state === 'racing' && this.raceTime > 6 && p.place > this.lastPlace && this.popupCooldown <= 0 && Math.random() < 0.5) {
+      this.popup(pick(LINGO.passed), '#ffffff');
+      this.popupCooldown = 6;
+    }
+    this.lastPlace = p.place;
+    const mph = Math.round(Math.abs(p.speed) * 2.8);
+    if (mph >= 100 && this.hunosLap !== p.lap && this.state === 'racing') {
+      this.hunosLap = p.lap;
+      this.popup(pick(LINGO.hunos), '#ffd700');
+    }
+    // Rubber band the computer racers a little.
+    for (const k of this.karts) {
+      if (k.isPlayer) continue;
+      const gap = (k.lap - p.lap) * this.track.length + (k.s - p.s);
+      const base = this.diff.aiSpeed;
+      if (gap > 60) k.aiTopMul = base * (1 - this.diff.rubber);
+      else if (gap < -60) k.aiTopMul = base * (1 + this.diff.rubber * 1.5);
+      else k.aiTopMul = base;
+    }
+  }
+
+  // ---------- Stadium Court ----------
+  sendToCourt(k, respawnS) {
+    if (k.courtT > 0) return;
+    k.courtT = 2.4;
+    k.respawnS = respawnS;
+    k.mesh.visible = false;
+    k.driftDir = 0;
+    k.boostT = 0;
+    k.offroadT = 0;
+    this.courtCount = (this.courtCount || 0) + 1;
+    if (k.isPlayer) {
+      this.sound.gavel();
+      this.hud.court(true);
+      if (this.radioCooldown <= 0) {
+        this.radio(pick(RADIO.court));
+        this.radioCooldown = 10;
+      }
+    }
+  }
+
+  respawn(k) {
+    const p = this.track.point(k.respawnS, 0);
+    k.x = p.x; k.z = p.z; k.heading = p.heading; k.y = 0; k.vy = 0;
+    k.speed = 0; k.spinT = 0;
+    k.s = this.track.nearest(k.x, k.z, -1).s;
+    k.idx = -1;
+    const nr = this.track.nearest(k.x, k.z, -1);
+    k.idx = nr.i;
+    // Keep lap count honest if we got moved back across the line.
+    const L = this.track.length;
+    if (k.prevS < L * 0.25 && k.s > L * 0.75) k.lap--;
+    k.prevS = k.s;
+    k.invulnT = 1.6;
+    k.mesh.visible = true;
+    if (k.isPlayer) {
+      this.hud.court(false);
+      this.snapCamera();
+    }
+  }
+
+  // ---------- Computer racers ----------
+  aiControl(k, dt) {
+    const tr = this.track;
+    k.laneT -= dt;
+    if (k.laneT <= 0) {
+      // Stay on one side of the double-parked cars; just drift within it.
+      k.laneT = 2 + Math.random() * 4;
+      k.lane = k.laneSide * (3.6 + Math.random() * 3.6);
+    }
+    // Unstick from walls, buses and parked cars by backing up.
+    if (this.state === 'racing' && k.speed < 3 && k.spinT <= 0 && k.stallT <= 0 && k.courtT <= 0) k.stuckT = (k.stuckT || 0) + dt;
+    else k.stuckT = 0;
+    if (k.stuckT > 1.2) k.reverseT = 0.9;
+    if (k.reverseT > 0) {
+      k.reverseT -= dt;
+      k.stuckT = 0;
+      const pr = tr.point(k.s + 10, k.lane);
+      const d = wrapAngle(Math.atan2(pr.x - k.x, pr.z - k.z) - k.heading);
+      return { steer: clamp(d * 2, -1, 1), gas: false, brake: true, drift: false, item: false };
+    }
+    // Swing around buses pulling out from the curb.
+    let lane = k.lane;
+    for (const b of tr.buses) {
+      let ds = b.s - k.s;
+      if (ds < -tr.length / 2) ds += tr.length;
+      if (ds > -6 && ds < 30) {
+        const bl = b.lat ?? 6;
+        if (Math.abs(lane - bl) < 4.2) lane = bl < 6.4 ? Math.min(9.2, bl + 4) : Math.max(3.6, bl - 4.2);
+      }
+    }
+    const look = 7 + Math.max(0, k.speed) * 0.5;
+    const p = tr.point(k.s + look, lane);
+    const want = Math.atan2(p.x - k.x, p.z - k.z);
+    const diff = wrapAngle(want - k.heading);
+    const steer = clamp(-diff * 2.6, -1, 1);
+    const brake = Math.abs(diff) > 1.0 && k.speed > 12;
+
+    // Drifting on bends for the sharper racers.
+    let drift = false;
+    const f1 = tr.frame(k.s + 10);
+    const f2 = tr.frame(k.s + 35);
+    const bend = Math.abs(wrapAngle(Math.atan2(f2.tx, f2.tz) - Math.atan2(f1.tx, f1.tz)));
+    if (this.diff.aiItemSkill > 0.6 && bend > 0.35 && k.speed > 15) {
+      drift = true;
+      if (k.driftDir === 0 && Math.abs(steer) < 0.3) drift = false;
+    }
+
+    let item = false;
+    if (k.item && k.rollT <= 0 && !k.finished) {
+      k.aiItemT -= dt;
+      if (k.aiItemT <= 0) {
+        item = this.aiWantsItem(k);
+        k.aiItemT = (0.5 + Math.random() * 1.5) / this.diff.aiItemSkill;
+      }
+    }
+    return { steer, gas: true, brake, drift, item };
+  }
+
+  aiWantsItem(k) {
+    const skill = this.diff.aiItemSkill;
+    if (Math.random() > skill + 0.25) return Math.random() < 0.25;
+    const ahead = this.karts.find((o) => o.place === k.place - 1);
+    const behind = this.karts.find((o) => o.place === k.place + 1);
+    const gapAhead = ahead ? this.gap(k, ahead) : 999;
+    const gapBehind = behind ? this.gap(behind, k) : 999;
+    switch (k.item) {
+      case 'cheesesteak': case 'hoagie': case 'lid': case 'pigeons': return true;
+      case 'pretzel': case 'balloon': return gapAhead < 35 || Math.random() < 0.15;
+      case 'battery': case 'pothole': case 'mustard': return gapBehind < 25 || Math.random() < 0.15;
+      default: return true;
+    }
+  }
+
+  gap(back, front) {
+    return (front.lap - back.lap) * this.track.length + (front.s - back.s);
+  }
+
+  // ---------- Items ----------
+  useItem(k) {
+    const type = k.item;
+    const tr = this.track;
+    switch (type) {
+      case 'cheesesteak':
+        this.boost(k, 1.1);
+        break;
+      case 'hoagie':
+        this.boost(k, 3.2);
+        if (k.isPlayer) this.popup('Six feet of hoagie!', '#ffb000');
+        break;
+      case 'lid': {
+        k.shieldT = 14;
+        if (!k.lid) {
+          k.lid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), mat('#a8adb3'));
+          k.lid.rotation.x = Math.PI / 2.6;
+          k.lid.position.set(0, 0.55, -1.45);
+          k.mesh.add(k.lid);
+        }
+        break;
+      }
+      case 'pretzel': {
+        const m = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.2, 8, 16), mat('#a8642a'));
+        this.scene.add(m);
+        this.projectiles.push({ type, owner: k, mesh: m, s: k.s + 2, lat: k.lat, v: Math.max(k.speed, 10) + 24, t: 0 });
+        break;
+      }
+      case 'balloon':
+        this.lob(k, k.s + 30, k.lat, 'balloon', 6, 1.2);
+        break;
+      case 'battery':
+        [-12, -18, -24].forEach((d, i) => this.lob(k, k.s + d, k.lat + (i - 1) * 3, 'battery', 2.8, 0.7));
+        if (k.isPlayer) this.popup('Batteries away!', '#ffffff');
+        break;
+      case 'pothole':
+        this.dropTrap(k, 'pothole');
+        break;
+      case 'mustard':
+        this.dropTrap(k, 'mustard');
+        break;
+      case 'pigeons': {
+        let target = this.karts.find((o) => o.place === k.place - 1);
+        if (!target) target = this.karts.find((o) => o.place === k.place + 1);
+        if (target) {
+          const m = buildPigeonFlock();
+          m.position.set(k.x, k.y + 2, k.z);
+          this.scene.add(m);
+          this.flocks.push({ owner: k, target, mesh: m, t: 0, landed: false });
+          if (k.isPlayer) this.popup(`Pigeons on ${target.name}!`, '#cccccc');
+        }
+        break;
+      }
+      default:
+    }
+    k.itemUses--;
+    if (k.itemUses <= 0) k.item = null;
+    void tr;
+  }
+
+  lob(k, s, lat, type, radius, spin) {
+    const m = type === 'balloon'
+      ? new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), mat('#4fb3ff'))
+      : new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8), mat('#2b2b2b'));
+    this.scene.add(m);
+    const to = this.track.point(s, clamp(lat, -WALL + 2, WALL - 2));
+    this.projectiles.push({ type, owner: k, mesh: m, fromX: k.x, fromZ: k.z, fromY: k.y + 1.5, toX: to.x, toZ: to.z, t: 0, dur: 0.85, radius, spin, lob: true });
+  }
+
+  dropTrap(k, type) {
+    const p = this.track.point(k.s - 4, k.lat);
+    let m;
+    if (type === 'pothole') {
+      m = new THREE.Group();
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 14), new THREE.MeshBasicMaterial({ color: '#141414' }));
+      hole.rotation.x = -Math.PI / 2;
+      m.add(hole);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.0, 14), mat('#5a5a5a'));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.01;
+      m.add(rim);
+    } else {
+      m = new THREE.Mesh(new THREE.CircleGeometry(2.0, 16), new THREE.MeshLambertMaterial({ color: '#f2c230' }));
+      m.rotation.x = -Math.PI / 2;
+    }
+    m.position.set(p.x, this.track.ground(k.s - 4) + 0.06, p.z);
+    this.scene.add(m);
+    this.traps.push({ type, mesh: m, x: p.x, z: p.z, owner: k, life: type === 'pothole' ? 40 : 25, armed: 0.4 });
+    if (this.traps.length > 14) {
+      const old = this.traps.shift();
+      this.scene.remove(old.mesh);
+    }
+  }
+
+  hit(target, by, kind, dur) {
+    if (target.courtT > 0 || target.invulnT > 0 || target.finished) return false;
+    if (target.shieldT > 0) {
+      target.shieldT = 0;
+      if (target.lid) { target.mesh.remove(target.lid); target.lid = null; }
+      if (target.isPlayer) this.popup('Blocked by the trash lid!', '#cccccc');
+      this.sound.blip(300, 0.1, 'square', 0.1);
+      return true;
+    }
+    if (kind === 'bounce') {
+      target.vy = 6;
+      target.speed *= 0.4;
+      target.spinT = Math.max(target.spinT, dur);
+    } else {
+      target.spinT = Math.max(target.spinT, dur);
+    }
+    target.boostT = 0;
+    target.driftDir = 0;
+    target.tokens = Math.max(0, target.tokens - 2);
+    target.invulnT = dur + 0.4;
+    if (target.isPlayer) {
+      this.sound.hit();
+      this.popup(pick(LINGO.wipeout), '#ff6060');
+      if (by && !by.isPlayer) this.hud.feed(`${by.name}: “${pick(by.spec.driver.lines)}”`);
+    } else if (by && by.isPlayer) {
+      this.popup(pick(LINGO.hit), '#7dff7d');
+      this.hud.feed(`${target.name}: “${pick(LINGO.wipeout)}”`);
+    }
+    return true;
+  }
+
+  updateProjectiles(dt) {
+    const tr = this.track;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.t += dt;
+      let done = false;
+      if (pr.lob) {
+        const a = Math.min(1, pr.t / pr.dur);
+        const x = pr.fromX + (pr.toX - pr.fromX) * a;
+        const z = pr.fromZ + (pr.toZ - pr.fromZ) * a;
+        const y = pr.fromY + Math.sin(a * Math.PI) * 7;
+        pr.mesh.position.set(x, y, z);
+        pr.mesh.rotation.x += dt * 8;
+        if (a >= 1) {
+          done = true;
+          const isB = pr.type === 'balloon';
+          this.particles.emit(x, 0.5, z, isB ? 50 : 14, { color: isB ? '#7fd6ff' : '#dddddd', speed: isB ? 12 : 6, up: isB ? 5 : 3, life: 0.7, spread: isB ? 3 : 1 });
+          if (isB) this.sound.splash();
+          for (const k of this.karts) {
+            if (k === pr.owner) continue;
+            if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin);
+          }
+        }
+      } else if (pr.type === 'pretzel') {
+        // Flies ahead along the road, then loops back.
+        if (pr.t < 1.4) pr.s += pr.v * dt;
+        else pr.s -= pr.v * 0.8 * dt;
+        const p = tr.point(pr.s, pr.lat);
+        pr.mesh.position.set(p.x, tr.ground(pr.s) + 1, p.z);
+        pr.mesh.rotation.y += dt * 15;
+        if (pr.t > 3.2 || tr.inPit(pr.s)) done = true;
+        for (const k of this.karts) {
+          if (k === pr.owner) continue;
+          if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.2 * 2.2 && Math.abs(k.y - tr.ground(pr.s)) < 2.5) {
+            if (this.hit(k, pr.owner, 'spin', 1.0)) { done = true; break; }
+          }
+        }
+      }
+      if (done) {
+        this.scene.remove(pr.mesh);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  updateTraps(dt) {
+    for (let i = this.traps.length - 1; i >= 0; i--) {
+      const tp = this.traps[i];
+      tp.life -= dt;
+      tp.armed -= dt;
+      let gone = tp.life <= 0;
+      if (tp.armed <= 0) {
+        for (const k of this.karts) {
+          if ((k.x - tp.x) ** 2 + (k.z - tp.z) ** 2 < 2.2 * 2.2 && k.y < 0.6 && k.hitCooldown <= 0) {
+            k.hitCooldown = 0.8;
+            if (tp.type === 'pothole') {
+              this.hit(k, tp.owner === k ? null : tp.owner, 'bounce', 0.6);
+            } else {
+              if (this.hit(k, tp.owner === k ? null : tp.owner, 'spin', 1.2)) gone = true;
+            }
+          }
+        }
+      }
+      if (gone) {
+        this.scene.remove(tp.mesh);
+        this.traps.splice(i, 1);
+      }
+    }
+  }
+
+  updateFlocks(dt) {
+    for (let i = this.flocks.length - 1; i >= 0; i--) {
+      const f = this.flocks[i];
+      f.t += dt;
+      const m = f.mesh;
+      const tgt = f.target;
+      const goal = new THREE.Vector3(tgt.x, tgt.y + 2.2, tgt.z);
+      if (!f.landed) {
+        m.position.lerp(goal, Math.min(1, dt * 3.2));
+        if (m.position.distanceTo(goal) < 2 || f.t > 2.5) {
+          f.landed = true;
+          f.t = 0;
+          if (this.hit(tgt, f.owner, 'slow', 0)) {
+            tgt.slowT = 2.8;
+            tgt.spinT = 0;
+            tgt.invulnT = 0;
+            if (tgt.isPlayer) this.hud.pigeons(2.8);
+          } else {
+            f.t = 99;
+          }
+        }
+      } else {
+        m.position.copy(goal);
+      }
+      m.children.forEach((p) => {
+        p.position.y = Math.sin(this.time * 9 + p.userData.phase) * 0.4 + 0.5;
+        p.children.forEach((w) => { if (w.userData.side) w.rotation.z = Math.sin(this.time * 30 + p.userData.phase) * 0.8 * w.userData.side; });
+      });
+      if (f.landed && f.t > 2.8) {
+        this.scene.remove(m);
+        this.flocks.splice(i, 1);
+      }
+    }
+  }
+
+  // ---------- Visuals ----------
+  updateBetsy(dt) {
+    const leaderNear = this.karts.some((k) => k.lap === LAPS && k.s > this.track.length - 80);
+    const target = this.state === 'finished' || leaderNear ? 1 : 0;
+    this.betsyEnergy += (target - this.betsyEnergy) * Math.min(1, dt * 2);
+    waveFlag(this.track.betsy, this.time, this.betsyEnergy);
+    const sw = this.track.bell.userData;
+    if (sw.swing) sw.pivot.rotation.z = Math.sin(this.time * 9) * 0.35 * sw.swing;
+    if (sw.swing > 0 && this.state !== 'countdown') sw.swing = Math.max(0, sw.swing - dt);
+  }
+
+  placeKarts() {
+    const tr = this.track;
+    for (const k of this.karts) {
+      const m = k.mesh;
+      m.position.set(k.x, k.y, k.z);
+      const driftYaw = k.driftDir ? -k.driftDir * 0.38 : 0;
+      m.rotation.y = k.heading + driftYaw + k.spinAngle;
+      const body = m.userData.body;
+      body.rotation.z = k.driftDir ? k.driftDir * 0.08 : 0;
+      body.rotation.x = k.vy > 0.5 ? -0.12 : k.vy < -2 ? 0.1 : 0;
+      m.userData.wheels.forEach((w) => { w.rotation.x += k.speed * 0.016; });
+      m.userData.shadow.position.y = Math.max(0.03, tr.ground(k.s) - k.y + 0.03);
+      m.userData.shadow.visible = tr.ground(k.s) > -1;
+      if (k.invulnT > 0 && k.courtT <= 0) m.visible = Math.floor(this.time * 14) % 2 === 0;
+      else if (k.courtT <= 0) m.visible = true;
+      if (k.lid && k.shieldT <= 0) { m.remove(k.lid); k.lid = null; }
+    }
+  }
+
+  snapCamera() {
+    const p = this.player;
+    const fx = Math.sin(p.heading);
+    const fz = Math.cos(p.heading);
+    this.camPos.set(p.x - fx * 8, p.y + 3.6, p.z - fz * 8);
+    this.camLook.set(p.x + fx * 5, p.y + 1.2, p.z + fz * 5);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+  }
+
+  updateCamera(dt) {
+    const p = this.player;
+    if (p.courtT > 0) return;
+    const fx = Math.sin(p.heading);
+    const fz = Math.cos(p.heading);
+    const back = p.boostT > 0 ? 9 : 8;
+    const want = new THREE.Vector3(p.x - fx * back, Math.max(p.y, -2) + 3.6, p.z - fz * back);
+    const look = new THREE.Vector3(p.x + fx * 5, Math.max(p.y, -2) + 1.2, p.z + fz * 5);
+    const a = 1 - Math.exp(-dt * 7);
+    this.camPos.lerp(want, a);
+    this.camLook.lerp(look, 1 - Math.exp(-dt * 10));
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    const fov = p.boostT > 0 ? 80 : 70;
+    this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
+    this.camera.updateProjectionMatrix();
+  }
+}
+
+export function ordinal(n) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}

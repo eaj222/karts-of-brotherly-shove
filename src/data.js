@@ -1,0 +1,143 @@
+// Game content: drivers, karts, items, difficulty, lingo and radio lines.
+// Every character here is original. No real people, mascots or brands.
+
+export const WEIGHT_CLASSES = {
+  light: { label: 'Light', top: 29.5, accel: 16, turn: 2.45, mass: 1.0 },
+  medium: { label: 'Medium', top: 30.5, accel: 14, turn: 2.2, mass: 1.4 },
+  heavy: { label: 'Heavy', top: 31.5, accel: 12.5, turn: 2.0, mass: 2.0 },
+};
+
+export const KART_BODIES = {
+  grill: { name: 'Flattop Grill', blurb: 'A sizzling cheesesteak griddle on wheels', top: 0, accel: 0, turn: 0, mass: 0 },
+  hoagie: { name: 'Hoagie Roll', blurb: 'A long sesame roll, toppings spilling out', top: 0.8, accel: -1, turn: 0, mass: 0 },
+  icecart: { name: 'Water Ice Cart', blurb: 'A street pushcart with a striped umbrella', top: -0.5, accel: 1.5, turn: 0.05, mass: -0.2 },
+  bus: { name: 'Mini Bus', blurb: 'A stubby city bus. Route sign reads JAWN', top: 0.3, accel: -0.5, turn: -0.15, mass: 0.6 },
+};
+
+export const WHEELS = {
+  pretzel: { name: 'Soft Pretzels' },
+  manhole: { name: 'Manhole Covers' },
+};
+
+export const DRIVERS = [
+  {
+    id: 'joey', name: 'Joey Flattop', weight: 'medium', kart: 'grill', wheels: 'manhole',
+    skin: '#e0ac69', shirt: '#f4f4f4', pants: '#2b2b2b', hat: 'paper', hair: '#2a1a10', paint: '#d9452b',
+    bio: 'South Philly cheesesteak cook, spatula in his back pocket.',
+    lines: ['Wit or witout?', 'Order up, crumbum!', 'You just got chopped!'],
+  },
+  {
+    id: 'nonna', name: 'Nonna Rosa', weight: 'light', kart: 'icecart', wheels: 'pretzel',
+    skin: '#f1c27d', shirt: '#7a3366', pants: '#3b2a3a', hat: 'bun', hair: '#cfcfcf', paint: '#3aa0d8',
+    bio: 'Italian Market grandma who drives like she shops: elbows out.',
+    lines: ['Mangia, slowpoke!', 'Eh, you call that driving?', 'I got sauce on the stove!'],
+  },
+  {
+    id: 'bigdee', name: 'Big Dee', weight: 'heavy', kart: 'bus', wheels: 'manhole',
+    skin: '#8d5524', shirt: '#1f3f7a', pants: '#1a2030', hat: 'cap', capColor: '#1f3f7a', hair: '#111111', paint: '#f2e6c9',
+    bio: 'Retired city bus driver. Thirty years on the route, never late.',
+    lines: ['Step to the rear!', 'Next stop: last place!', 'Exact change only!'],
+  },
+  {
+    id: 'sal', name: 'Strutter Sal', weight: 'medium', kart: 'hoagie', wheels: 'pretzel',
+    skin: '#c68642', shirt: '#ffcc22', pants: '#7a2bd1', hat: 'plume', hair: '#3a2a1a', paint: '#7a2bd1',
+    bio: 'Mummer in a giant sequined, feathered suit that is still getting finished.',
+    lines: ['Golden slippers, baby!', 'Strut it out!', 'Feathers in your face!'],
+  },
+  {
+    id: 'pidge', name: 'Pidge', weight: 'light', kart: 'hoagie', wheels: 'pretzel', special: 'pigeon',
+    skin: '#8a8f99', shirt: '#8a8f99', pants: '#8a8f99', hat: 'none', hair: '#8a8f99', paint: '#e8b04a',
+    bio: 'A street-smart pigeon who rides on a stack of soft pretzels.',
+    lines: ['Coo coo, youse!', 'Crumbs for days!', 'Bird is the word!'],
+  },
+  {
+    id: 'marge', name: 'Meter Marge', weight: 'heavy', kart: 'grill', wheels: 'manhole',
+    skin: '#ffdbac', shirt: '#2f3a2f', pants: '#2b2b2b', hat: 'cap', capColor: '#222222', hair: '#b5651d', paint: '#f2c230',
+    bio: 'Parking enforcer with a ticket book and zero mercy. The rival.',
+    lines: ["You're double-parked.", 'Ticket for you, hon.', 'Meter just ran out!'],
+  },
+];
+
+export const DIFFICULTIES = {
+  plain: { name: 'Plain', blurb: 'Chill computer racers, gentle items', aiSpeed: 0.84, aiItemSkill: 0.35, rubber: 0.12 },
+  wit: { name: 'Wit', blurb: 'The normal game', aiSpeed: 0.95, aiItemSkill: 0.65, rubber: 0.07 },
+  whiz: { name: 'Whiz Wit', blurb: 'Fast, aggressive racers who use items smart', aiSpeed: 1.01, aiItemSkill: 1.0, rubber: 0.04 },
+};
+
+export const ITEMS = {
+  cheesesteak: { name: 'Cheesesteak', icon: '🥖', uses: 3 },
+  hoagie: { name: 'Six-Foot Hoagie', icon: '🥪', uses: 1 },
+  lid: { name: 'Trash Can Lid', icon: '🗑️', uses: 1 },
+  pretzel: { name: 'Pretzel Boomerang', icon: '🥨', uses: 1 },
+  balloon: { name: 'Wooder Balloon', icon: '💧', uses: 1 },
+  battery: { name: 'Battery Barrage', icon: '🔋', uses: 1 },
+  pothole: { name: 'Pothole', icon: '🕳️', uses: 1 },
+  mustard: { name: 'Mustard Slick', icon: '🟡', uses: 1 },
+  pigeons: { name: 'Pigeon Flock', icon: '🐦', uses: 1 },
+};
+
+// Item odds by race position bucket (front, middle, back).
+export const ITEM_ODDS = {
+  front: { lid: 3, pothole: 3, mustard: 3, pretzel: 2, battery: 2, cheesesteak: 1, balloon: 1 },
+  middle: { pretzel: 3, balloon: 3, battery: 2, cheesesteak: 2, pothole: 1, mustard: 1, lid: 1, pigeons: 1, hoagie: 1 },
+  back: { cheesesteak: 4, hoagie: 3, pigeons: 3, balloon: 2, pretzel: 1 },
+};
+
+export const LINGO = {
+  hunos: ["We doin' hunos!", 'Hunnid on Broad, jawn!', 'Catch me down the shore!'],
+  boost: ['Jeet yet? Eat my dust!', 'Wit extra!', "Ard, I'm out!"],
+  hit: ['Get outta here, crumbum!', 'Youse got cooked!', "That's a jawn for you!"],
+  wipeout: ["Ah, c'mon!", 'Who put that pothole there?!', 'My drawls are soaked!'],
+  passed: ["Yo, that's dirty!", "Sike, I'm comin' back!"],
+  win: ['Wooder ice for everybody!', 'Ring the bell!'],
+  lose: ['I was double-parked.', 'Next year, bul.'],
+  shiny: ['Fresh from the suds!', 'Shiny like a new hubcap!'],
+};
+
+export const RADIO = {
+  intro: [
+    ["Big Sal", "Good mornin', Philly! You're on Jawn FM and the karts are on Broad."],
+    ['Tina from Tacony', "Traffic report: Broad Street's a parking lot again. Perfect racing weather."],
+    ['Big Sal', "I'm callin' it now: this race is fixed. They're all fixed."],
+  ],
+  lap2: [
+    ['Tina from Tacony', 'Lap two. Somebody already got sent to Stadium Court. Classic.'],
+    ['Dougie the Producer', '*air horn*'],
+    ['Big Sal', 'Caller on line two says the pothole by City Hall is "load-bearing."'],
+  ],
+  final: [
+    ['Big Sal', "FINAL LAP! If you're not shovin', you're not tryin'!"],
+    ['Tina from Tacony', 'Final lap, folks. Grab a soft pretzel, this is gonna be ugly.'],
+  ],
+  court: [
+    ['Tina from Tacony', 'And that is a trip to Stadium Court. The judge is NOT happy.'],
+    ['Big Sal', 'Two seconds in the slammer. Do the time, crumbum.'],
+  ],
+  finishWin: [
+    ['Big Sal', "Unbelievable! Ring the bell, we got a champ!"],
+    ['Tina from Tacony', 'A winner on Broad Street. Somebody call the shore, the party is ON.'],
+  ],
+  finishLose: [
+    ['Tina from Tacony', "Tough break. There's always next year. There's ALWAYS next year."],
+    ['Big Sal', 'I told youse it was fixed!'],
+  ],
+};
+
+export const LAPS = 3;
+
+export const CUSTOM_OPTIONS = {
+  skin: ['#ffdbac', '#f1c27d', '#e0ac69', '#c68642', '#8d5524', '#5c3a1e'],
+  shirt: ['#2b6cd1', '#d9452b', '#1e8a4c', '#f2c230', '#7a2bd1', '#111111', '#f4f4f4', '#ff7ab8'],
+  pants: ['#2b2b2b', '#1a2a4a', '#6b5440', '#3a3a3a', '#7a2bd1'],
+  hair: ['#111111', '#3a2a1a', '#b5651d', '#e8c26a', '#cfcfcf', '#d9452b'],
+  paint: ['#d9452b', '#2b6cd1', '#1e8a4c', '#f2c230', '#7a2bd1', '#111111', '#f4f4f4', '#ff7ab8', '#004c54'],
+  hat: [
+    { id: 'none', name: 'No hat' },
+    { id: 'cap', name: 'Ball cap' },
+    { id: 'beanie', name: 'Winter beanie' },
+    { id: 'paper', name: 'Paper cook hat' },
+    { id: 'plume', name: 'Mummer plume' },
+    { id: 'tricorn', name: 'Tricorn' },
+  ],
+  lines: ['Yo!', 'Jawn!', 'Get outta here, crumbum!', "We doin' hunos!", 'Wooder ice for everybody!', 'Youse got cooked!'],
+};

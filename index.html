@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#004c54" />
+    <meta name="description" content="Karts of Brotherly Shove: an original Philly kart racer. No love lost on Broad Street." />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Brotherly Shove" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <title>Karts of Brotherly Shove</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <!-- Title -->
+    <section id="screen-title" class="screen">
+      <div class="logo">
+        <div class="logo-top">KARTS OF</div>
+        <div class="logo-main">BROTHERLY<br />SHOVE</div>
+        <div class="tagline">No love lost on Broad Street.</div>
+      </div>
+      <div class="menu">
+        <button class="big" data-go="select">Race</button>
+        <button data-go="creator">Create your racer</button>
+        <button data-go="settings">Settings</button>
+      </div>
+      <div class="foot">An original Philly kart racer. Add it to your home screen to play like an app.</div>
+    </section>
+
+    <!-- Driver select -->
+    <section id="screen-select" class="screen panel-screen">
+      <div class="panel">
+        <h2>Pick your driver</h2>
+        <div id="driver-grid" class="grid"></div>
+        <div id="driver-info" class="info"></div>
+        <div class="row">
+          <button data-go="title">Back</button>
+          <button class="big" id="to-kart">Next: your kart</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kart + difficulty -->
+    <section id="screen-kart" class="screen panel-screen">
+      <div class="panel">
+        <h2>Pick your kart</h2>
+        <div id="kart-grid" class="grid"></div>
+        <h3>Wheels</h3>
+        <div id="wheel-grid" class="grid small"></div>
+        <h3>Paint</h3>
+        <div id="paint-grid" class="swatches"></div>
+        <h3>Difficulty</h3>
+        <div id="diff-grid" class="grid small"></div>
+        <div class="row">
+          <button data-go="select">Back</button>
+          <button class="big" id="start-race">Race Broad Street!</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Creator -->
+    <section id="screen-creator" class="screen panel-screen">
+      <div class="panel">
+        <h2>Create your racer</h2>
+        <div id="my-racers" class="grid small"></div>
+        <label>Name <input id="c-name" maxlength="16" placeholder="Your name" /></label>
+        <label>Catchphrase <select id="c-line"></select></label>
+        <h3>Weight</h3>
+        <div id="c-weight" class="grid small"></div>
+        <h3>Skin</h3>
+        <div id="c-skin" class="swatches"></div>
+        <h3>Shirt</h3>
+        <div id="c-shirt" class="swatches"></div>
+        <h3>Pants</h3>
+        <div id="c-pants" class="swatches"></div>
+        <h3>Hair</h3>
+        <div id="c-hair" class="swatches"></div>
+        <h3>Hat</h3>
+        <div id="c-hat" class="grid small"></div>
+        <h3>Kart</h3>
+        <div id="c-kart" class="grid small"></div>
+        <div id="c-wheels" class="grid small"></div>
+        <h3>Paint</h3>
+        <div id="c-paint" class="swatches"></div>
+        <label>License plate <input id="c-plate" maxlength="8" placeholder="JAWN" /></label>
+        <div class="row">
+          <button data-go="title">Back</button>
+          <button id="c-delete" class="danger">Delete</button>
+          <button class="big" id="c-save">Save racer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section id="screen-settings" class="screen panel-screen">
+      <div class="panel">
+        <h2>Settings</h2>
+        <label class="toggle"><input type="checkbox" id="s-autogas" /> Auto-gas (the kart accelerates for you)</label>
+        <label class="toggle"><input type="checkbox" id="s-assist" /> Steering help (keeps you off the walls)</label>
+        <label class="toggle"><input type="checkbox" id="s-sound" /> Sound</label>
+        <h3>Your progress</h3>
+        <p class="note">Progress saves on this device automatically. To move it to another phone, copy your save code and paste it there.</p>
+        <div class="row">
+          <button id="s-export">Copy save code</button>
+          <button id="s-import">Paste save code</button>
+        </div>
+        <textarea id="s-code" rows="3" placeholder="Save code"></textarea>
+        <h3>Controls</h3>
+        <p class="note">Keyboard: arrows or WASD to drive, Space to drift, E or Shift for items, P to pause. Phones: on-screen buttons. Gamepads work too.</p>
+        <h3>Play it like an app</h3>
+        <p class="note">iPhone: tap Share, then “Add to Home Screen”. Android: tap the ⋮ menu, then “Add to Home screen” or “Install app”.</p>
+        <div class="row"><button class="big" data-go="title">Done</button></div>
+      </div>
+    </section>
+
+    <!-- Results -->
+    <section id="screen-results" class="screen panel-screen">
+      <div class="panel">
+        <h2 id="r-title">Results</h2>
+        <table id="r-table"></table>
+        <p id="r-best" class="note"></p>
+        <div class="row">
+          <button data-go="title">Main menu</button>
+          <button data-go="select">Change racer</button>
+          <button class="big" id="r-again">Race again</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screen-pause" class="screen panel-screen">
+      <div class="panel narrow">
+        <h2>Paused</h2>
+        <div class="menu">
+          <button class="big" id="p-resume">Resume</button>
+          <button id="p-restart">Restart race</button>
+          <button id="p-quit">Quit to menu</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="hud-left">
+        <div id="hud-pos">8<sup>th</sup></div>
+        <div id="hud-lap">LAP 1/3</div>
+        <div id="hud-time">0:00.0</div>
+      </div>
+      <div id="hud-right">
+        <div id="hud-item"><span id="hud-item-icon"></span><span id="hud-item-uses"></span></div>
+        <div id="hud-tokens">🪙 0</div>
+      </div>
+      <button id="hud-pause" aria-label="Pause">II</button>
+      <div id="hud-radio" class="hidden"><b>JAWN FM</b> <span id="hud-radio-who"></span> <span id="hud-radio-line"></span></div>
+      <div id="hud-countdown"></div>
+      <div id="hud-popup"></div>
+      <div id="hud-warn"></div>
+      <div id="hud-feed"></div>
+      <div id="hud-speed"><span id="hud-mph">0</span> MPH</div>
+      <canvas id="hud-map" width="150" height="150"></canvas>
+      <div id="touch" class="hidden">
+        <div class="tleft">
+          <button data-touch="left">◀</button>
+          <button data-touch="right">▶</button>
+        </div>
+        <div class="tright">
+          <button data-touch="item" class="titem">ITEM</button>
+          <button data-touch="drift" class="tdrift">DRIFT</button>
+          <button data-touch="brake" class="tbrake">BRAKE</button>
+          <button data-touch="gas" class="tgas">GAS</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="court" class="hidden">
+      <div class="court-box">
+        <div class="court-title">STADIUM COURT</div>
+        <div class="judge">🧑‍⚖️</div>
+        <div class="gavel">🔨</div>
+        <div class="court-line" id="court-line">Two seconds, crumbum!</div>
+      </div>
+    </div>
+    <div id="pigeons" class="hidden"></div>
+    <div id="rotate" class="hidden">Turn your phone sideways to race 🔄</div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
