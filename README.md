@@ -26,6 +26,7 @@ Everything is drawn with simple shapes in code and every sound is synthesized, s
 | Steer | Arrows or A/D | ◀ under the left thumb, ▶ under the right (or a joystick, in Settings) |
 | Gas / brake | Up/W, Down/S | Auto-gas is on by default, BRAKE button |
 | Drift (hold, release for boost) | Space | DRIFT |
+| Air trick (tap while flying off a jump; hold ← → to roll, brake to backflip) | Space | DRIFT |
 | Use item | E or Shift | ITEM |
 | Pause | P or Esc | II button |
 

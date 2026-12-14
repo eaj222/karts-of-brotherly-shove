@@ -6,7 +6,7 @@ import { Jumpers } from './jumpers.js';
 import { buildKart, buildPigeonFlock, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
 import { customVoice } from './audio.js';
-import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES } from './data.js';
+import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS } from './data.js';
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -52,6 +52,8 @@ class Kart {
     this.place = 1; this.washed = false; this.hitCooldown = 0;
     this.aiTopMul = 1; this.lane = 0; this.laneT = 0; this.aiItemT = 2;
     this.lid = null;
+    this.trick = null; this.tricksDone = []; this.trickTried = false;
+    this.mesh.rotation.order = 'YXZ';
   }
 
   get progress() {
@@ -310,6 +312,23 @@ export class Race {
         k.driftCharge = 0;
       }
     }
+    // Air tricks: tap DRIFT while flying off a jump.
+    const air = k.y - tr.ground(k.s);
+    if (!grounded && air > 0.7 && !k.trick && k.spinT <= 0 && k.courtT <= 0) {
+      const human = k.isPlayer && !this.autopilot;
+      if (human && c.drift && !k.driftHeld) this.startTrick(k, steer, brake);
+      else if (!human && !k.trickTried && air > 1.2 && k.vy > 0) {
+        k.trickTried = true;
+        if (Math.random() < 0.55) this.startTrick(k, (Math.random() - 0.5) * 2, Math.random() < 0.25);
+      }
+    }
+    if (k.trick) {
+      k.trick.t += dt;
+      if (k.trick.t >= k.trick.dur) {
+        k.tricksDone.push(k.trick.type);
+        k.trick = null;
+      }
+    }
     k.driftHeld = c.drift;
     if (k.driftDir !== 0) {
       if (!c.drift || k.speed < 8) {
@@ -349,16 +368,22 @@ export class Race {
 
     // Vertical: ramps, jumps, the pit.
     const g = tr.ground(k.s);
-    if (k.vy > 0 || k.y > g + 0.05) {
+    if (grounded && g < k.y - 0.25) {
+      // Rolled off the top of a ramp: launch with the ramp's upward speed.
+      k.vy = Math.max(0, k.lastSlopeV);
+      if (tr.onKicker(k.prevS) && k.speed > 8) k.vy += 2;
+      k.lastSlopeV = 0;
+      k.vy -= 28 * dt;
+      k.y += k.vy * dt;
+    } else if (k.vy > 0 || k.y > g + 0.05) {
       k.vy -= 28 * dt;
       k.y += k.vy * dt;
       if (k.y <= g && g > -10) {
         if (k.vy < -6 && k.isPlayer) this.particles.emit(k.x, k.y + 0.2, k.z, 10, { color: '#bbbbbb', speed: 5, up: 1.5, life: 0.4 });
         k.y = g;
         k.vy = 0;
+        this.landTricks(k);
       }
-    } else if (g < k.y - 0.25) {
-      k.vy = k.lastSlopeV;
     } else {
       k.lastSlopeV = (g - k.y) / dt;
       k.y = g;
@@ -382,6 +407,7 @@ export class Race {
       if (Math.abs(k.speed) > 12 && k.hitCooldown <= 0) {
         k.hitCooldown = 0.5;
         if (k.isPlayer) this.sound.hit();
+        if (k.isPlayer && Math.abs(d) > 0.5 && this.popupCooldown <= 0) { this.popup(pick(WIPEOUT_BY.wall), '#ffffff'); this.popupCooldown = 4; }
       }
       k.speed *= 1 - 1.5 * dt;
     }
@@ -421,7 +447,10 @@ export class Race {
             k.hitCooldown = 0.5;
             if (k.isPlayer) {
               this.sound.hit();
-              if (o.heavy && this.popupCooldown <= 0) { this.popup('Step to the rear!', '#ffffff', 'bigdee'); this.popupCooldown = 3; }
+              if (this.popupCooldown <= 0 && WIPEOUT_BY[o.kind] && (o.heavy || k.speed > 4)) {
+                this.popup(pick(WIPEOUT_BY[o.kind]), '#ffffff', o.kind === 'bus' ? 'bigdee' : 'player');
+                this.popupCooldown = 3;
+              }
             }
           }
         }
@@ -511,7 +540,7 @@ export class Race {
     const L = this.track.length;
     if (k.prevS > L * 0.75 && k.s < L * 0.25) {
       k.lap++;
-      if (k.lap >= 2) k.lapTimes.push(this.raceTime - k.lapStart);
+      if (k.lap >= 2 && !k.finished) k.lapTimes.push(this.raceTime - k.lapStart);
       k.lapStart = this.raceTime;
       if (k.lap > LAPS && !k.finished) this.finish(k);
       else if (k.isPlayer) {
@@ -621,7 +650,46 @@ export class Race {
     }
   }
 
+  startTrick(k, steer, brake) {
+    let type;
+    if (brake) type = 'backflip';
+    else if (steer > 0.3) type = 'rollR';
+    else if (steer < -0.3) type = 'rollL';
+    else type = k.tricksDone.length % 2 ? 'spin' : 'flip';
+    k.trick = { type, t: 0, dur: 0.42 };
+    if (k.isPlayer) this.sound.blip(300, 0.35, 'sine', 0.12);
+  }
+
+  landTricks(k) {
+    const done = k.tricksDone;
+    k.trickTried = false;
+    if (k.trick) {
+      // Landed mid-trick: wipeout.
+      k.trick = null;
+      k.tricksDone = [];
+      k.spinT = Math.max(k.spinT, 0.7);
+      k.speed *= 0.6;
+      if (k.isPlayer) {
+        this.sound.hit();
+        this.popup(pick(WIPEOUT_BY.trick), '#ff6060');
+      }
+      return;
+    }
+    if (!done.length) return;
+    const n = Math.min(done.length, 3);
+    this.boost(k, 0.5 + n * 0.35);
+    if (k.isPlayer) {
+      const names = [...new Set(done.map((t) => TRICKS[t]))];
+      const title = done.length > 1 ? `${done.length}x ${names.join(' + ')}!` : `${names[0]}! ${pick(TRICK_CHEERS)}`;
+      this.popup(title, '#7dff7d');
+      this.sound.pickup();
+      this.trickCount = (this.trickCount || 0) + done.length;
+    }
+    k.tricksDone = [];
+  }
+
   respawn(k) {
+    k.trick = null; k.tricksDone = []; k.trickTried = false;
     const p = this.track.point(k.respawnS, 0);
     k.x = p.x; k.z = p.z; k.heading = p.heading; k.y = 0; k.vy = 0;
     k.speed = 0; k.spinT = 0;
@@ -812,7 +880,7 @@ export class Race {
     }
   }
 
-  hit(target, by, kind, dur) {
+  hit(target, by, kind, dur, cause) {
     if (target.courtT > 0 || target.invulnT > 0 || target.finished) return false;
     if (target.shieldT > 0) {
       target.shieldT = 0;
@@ -834,7 +902,7 @@ export class Race {
     target.invulnT = dur + 0.4;
     if (target.isPlayer) {
       this.sound.hit();
-      this.popup(pick(LINGO.wipeout), '#ff6060');
+      this.popup(pick(WIPEOUT_BY[cause] || LINGO.wipeout), '#ff6060');
       if (by && !by.isPlayer) {
         const line = pick(by.spec.driver.lines);
         this.hud.feed(`${by.name}: “${line}”`);
@@ -842,7 +910,7 @@ export class Race {
       }
     } else if (by && by.isPlayer) {
       this.popup(pick(LINGO.hit), '#7dff7d');
-      const line = pick(LINGO.wipeout);
+      const line = pick(WIPEOUT_BY[cause] || LINGO.wipeout);
       this.hud.feed(`${target.name}: “${line}”`);
       setTimeout(() => this.speak(line, target.spec.driver, 1), 1400);
     }
@@ -869,7 +937,7 @@ export class Race {
           if (isB) this.sound.splash();
           for (const k of this.karts) {
             if (k === pr.owner) continue;
-            if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin);
+            if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin, pr.type);
           }
         }
       } else if (pr.type === 'pretzel') {
@@ -883,7 +951,7 @@ export class Race {
         for (const k of this.karts) {
           if (k === pr.owner) continue;
           if ((k.x - p.x) ** 2 + (k.z - p.z) ** 2 < 2.2 * 2.2 && Math.abs(k.y - tr.ground(pr.s)) < 2.5) {
-            if (this.hit(k, pr.owner, 'spin', 1.0)) { done = true; break; }
+            if (this.hit(k, pr.owner, 'spin', 1.0, 'pretzel')) { done = true; break; }
           }
         }
       }
@@ -905,9 +973,9 @@ export class Race {
           if ((k.x - tp.x) ** 2 + (k.z - tp.z) ** 2 < 2.2 * 2.2 && k.y < 0.6 && k.hitCooldown <= 0) {
             k.hitCooldown = 0.8;
             if (tp.type === 'pothole') {
-              this.hit(k, tp.owner === k ? null : tp.owner, 'bounce', 0.6);
+              this.hit(k, tp.owner === k ? null : tp.owner, 'bounce', 0.6, 'pothole');
             } else {
-              if (this.hit(k, tp.owner === k ? null : tp.owner, 'spin', 1.2)) gone = true;
+              if (this.hit(k, tp.owner === k ? null : tp.owner, 'spin', 1.2, 'mustard')) gone = true;
             }
           }
         }
@@ -931,7 +999,7 @@ export class Race {
         if (m.position.distanceTo(goal) < 2 || f.t > 2.5) {
           f.landed = true;
           f.t = 0;
-          if (this.hit(tgt, f.owner, 'slow', 0)) {
+          if (this.hit(tgt, f.owner, 'slow', 0, 'pigeons')) {
             tgt.slowT = 2.8;
             tgt.spinT = 0;
             tgt.invulnT = 0;
@@ -972,6 +1040,20 @@ export class Race {
       m.position.set(k.x, k.y, k.z);
       const driftYaw = k.driftDir ? -k.driftDir * 0.38 : 0;
       m.rotation.y = k.heading + driftYaw + k.spinAngle;
+      m.rotation.x = 0;
+      m.rotation.z = 0;
+      if (k.trick) {
+        const a = k.trick.t / k.trick.dur;
+        const e = (a < 0.5 ? 2 * a * a : 1 - 2 * (1 - a) * (1 - a)) * Math.PI * 2;
+        const ty = k.trick.type;
+        if (ty === 'flip') m.rotation.x = e;
+        else if (ty === 'backflip') m.rotation.x = -e;
+        else if (ty === 'rollR') m.rotation.z = -e;
+        else if (ty === 'rollL') m.rotation.z = e;
+        else m.rotation.y += e;
+        // Spin around the kart's middle, not its wheels.
+        if (ty !== 'spin') m.position.y += Math.sin(e / 2) * 1.1;
+      }
       const body = m.userData.body;
       body.rotation.z = k.driftDir ? k.driftDir * 0.08 : 0;
       body.rotation.x = k.vy > 0.5 ? -0.12 : k.vy < -2 ? 0.1 : 0;

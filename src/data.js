@@ -87,7 +87,7 @@ export const LINGO = {
   hunos: ["We doin' hunos!", 'Hunnid on Broad, jawn!', 'Catch me down the shore!'],
   boost: ['Jeet yet? Eat my dust!', 'Wit extra!', "Ard, I'm out!"],
   hit: ['Get outta here, crumbum!', 'Youse got cooked!', "That's a jawn for you!"],
-  wipeout: ["Ah, c'mon!", 'Who put that pothole there?!', 'My drawls are soaked!'],
+  wipeout: ["Ah, c'mon!", "Yo, what was that?!", "I didn't even see it, jawn!"],
   passed: ["Yo, that's dirty!", "Sike, I'm comin' back!"],
   win: ['Wooder ice for everybody!', 'Ring the bell!'],
   lose: ['I was double-parked.', 'Next year, bul.'],
@@ -161,3 +161,32 @@ export const JUMPER_LINES = {
     ],
   },
 };
+
+// What you say depends on what got you.
+export const WIPEOUT_BY = {
+  pothole: ['Who put that pothole there?!', 'That pothole been there since the Bicentennial!', 'Streets Department, fix this jawn!'],
+  mustard: ['Mustard slick! I\'m slidin\' like a soft pretzel!', 'Who spilled the mustard?!', 'Yo, that\'s a whole jar of mustard!'],
+  balloon: ['My drawls are soaked!', 'Wooder balloon to the face!', 'Who threw wooder at me?!'],
+  battery: ['Batteries?! I\'m not Santa!', 'Ow! Double-A\'s!', 'Who\'s throwin\' batteries?!'],
+  pretzel: ['Got hit by a pretzel, man!', 'Pretzel to the dome!', 'That pretzel came back around!'],
+  pigeons: ['Get these pigeons off me!', 'Pigeons! I can\'t see!', 'Shoo! Shoo, birds!'],
+  zombie: ['Ahh! Zombie!', 'That zombie came outta nowhere!', 'Yo, zombie, watch where you\'re walkin\'!'],
+  mummer: ['I got Mummer feathers everywhere!', 'Ran right into the strut!', 'Golden slippers in my grill!'],
+  car: ['Who parked in the median?!', 'Double-parked again!', 'Move your car, bul!'],
+  bus: ['Step to the rear!', 'That bus don\'t stop for nobody!', 'Got clipped by the bus!'],
+  tree: ['Hugged a tree. Not on purpose.', 'Where\'d that tree come from?!'],
+  wall: ['Scraped the curb!', 'Kissed the curb, jawn!'],
+  bell: ['Bonked the Liberty Bell!', 'Don\'t crack it worse!'],
+  betsy: ['Sorry, Betsy!', 'Watch the flag lady!'],
+  trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],
+};
+
+// Air tricks: press DRIFT while you're flying off a jump.
+export const TRICKS = {
+  flip: 'Front Flip',
+  backflip: 'Backflip',
+  rollL: 'Barrel Roll',
+  rollR: 'Barrel Roll',
+  spin: 'Three-Sixty',
+};
+export const TRICK_CHEERS = ['Wit it!', 'Jawn-tastic!', 'Clean, bul!', 'Philly special!', 'Hunos in the air!'];

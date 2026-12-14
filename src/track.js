@@ -19,6 +19,8 @@ export const N = 1400;
 const RAMP_LEN = 16;
 const RAMP_H = 4;
 const PIT_LEN = 13;
+const KICK_LEN = 8;
+export const KICK_H = 1.8;
 
 export class Track {
   constructor() {
@@ -44,6 +46,8 @@ export class Track {
     this.pit1 = this.ramp1 + PIT_LEN;
     this.wash0 = this.nearest(200, -72, -1).s;
     this.wash1 = this.wash0 + 22;
+    // Small plywood kicker ramps, each with boost pads in front.
+    this.kickers = [520, 1015].map((k0) => ({ s0: k0, s1: k0 + KICK_LEN }));
     this.hallCenter = new THREE.Vector2(
       CTRL.slice(4, 10).reduce((a, c) => a + c[0], 0) / 6,
       CTRL.slice(4, 10).reduce((a, c) => a + c[1], 0) / 6,
@@ -105,11 +109,20 @@ export class Track {
   }
 
   // Height of the ground at a spot. The pit is a deep hole.
-  ground(s) {
+  ground(s, noKick = false) {
     const ss = this.wrapS(s);
+    if (!noKick) {
+      for (const k of this.kickers) if (ss >= k.s0 && ss < k.s1) return (KICK_H * (ss - k.s0)) / KICK_LEN;
+    }
     if (ss >= this.ramp0 && ss < this.ramp1) return (RAMP_H * (ss - this.ramp0)) / RAMP_LEN;
     if (ss >= this.ramp1 && ss < this.pit1) return -40;
     return 0;
+  }
+
+  // Which kicker ramp (if any) is at this spot.
+  onKicker(s) {
+    const ss = this.wrapS(s);
+    return this.kickers.some((k) => ss >= k.s0 && ss < k.s1);
   }
 
   inPit(s) {
@@ -161,6 +174,7 @@ export class Track {
     this.buildStadium(scene);
     this.buildCarWash(scene);
     this.buildPit(scene);
+    this.buildKickers(scene);
     this.buildRowhomes(scene);
     this.buildLamps(scene);
     this.buildTrees(scene);
@@ -289,8 +303,8 @@ export class Track {
       if (skipPit && (this.inPit(s0) || this.inPit(s1) || this.inPit((s0 + s1) / 2))) continue;
       const f0 = this.frame(s0);
       const f1 = this.frame(s1);
-      const g0 = this.ground(s0) + y0;
-      const g1 = this.ground(s1) + y0;
+      const g0 = this.ground(s0, true) + y0;
+      const g1 = this.ground(s1, true) + y0;
       const v0 = s0 / vScale;
       const v1 = s1 / vScale;
       pos.push(
@@ -406,7 +420,7 @@ export class Track {
     this.bell.position.set(bp.x, 0.1, bp.z);
     this.bell.rotation.y = bp.heading + Math.PI / 2;
     scene.add(this.bell);
-    this.obstacles.push({ x: bp.x, z: bp.z, r: 2.8 });
+    this.obstacles.push({ x: bp.x, z: bp.z, r: 2.8, kind: 'bell' });
 
     const rp = this.point(4, -15);
     this.betsy = buildBetsy();
@@ -414,7 +428,7 @@ export class Track {
     this.betsy.position.set(rp.x, 0.1, rp.z);
     this.betsy.rotation.y = rp.heading - Math.PI / 2;
     scene.add(this.betsy);
-    this.obstacles.push({ x: rp.x, z: rp.z, r: 1.4 });
+    this.obstacles.push({ x: rp.x, z: rp.z, r: 1.4, kind: 'betsy' });
   }
 
   buildCityHall(scene) {
@@ -802,7 +816,7 @@ export class Track {
         const p = this.point(s, lat);
         if (Math.hypot(p.x - this.hallCenter.x, p.z - this.hallCenter.y) < 75) continue;
         spots.push(p);
-        this.obstacles.push({ x: p.x, z: p.z, r: 0.5 });
+        this.obstacles.push({ x: p.x, z: p.z, r: 0.5, kind: 'tree' });
       }
     }
     const trunkGeo = new THREE.CylinderGeometry(0.25, 0.35, 3.2, 8);
@@ -838,7 +852,7 @@ export class Track {
       car.position.set(f.x, 0, f.z);
       car.rotation.y = Math.atan2(f.tx, f.tz) + (Math.random() > 0.5 ? Math.PI : 0);
       scene.add(car);
-      for (const k of [-1.3, 1.3]) this.obstacles.push({ x: f.x + f.tx * k, z: f.z + f.tz * k, r: 1.25 });
+      for (const k of [-1.3, 1.3]) this.obstacles.push({ x: f.x + f.tx * k, z: f.z + f.tz * k, r: 1.25, kind: 'car' });
     }
     const sg = sign('DOUBLE PARKING: CENTER LANE ONLY', 12, 1.4, { w: 1024, h: 120, bg: '#ffffff', fg: '#111', font: 'bold 54px system-ui, sans-serif', border: '#111' });
     const p = this.point(s0 - 10, -(WALL - 1));
@@ -853,9 +867,9 @@ export class Track {
       const bus = buildBus();
       bus.userData.dynamic = true;
       scene.add(bus);
-      const ob1 = { x: 0, z: 0, r: 1.8, heavy: true };
-      const ob2 = { x: 0, z: 0, r: 1.8, heavy: true };
-      const ob3 = { x: 0, z: 0, r: 1.8, heavy: true };
+      const ob1 = { x: 0, z: 0, r: 1.8, heavy: true, kind: 'bus' };
+      const ob2 = { x: 0, z: 0, r: 1.8, heavy: true, kind: 'bus' };
+      const ob3 = { x: 0, z: 0, r: 1.8, heavy: true, kind: 'bus' };
       this.obstacles.push(ob1, ob2, ob3);
       this.buses.push({ bus, s, phase, obs: [ob1, ob2, ob3] });
     }
@@ -907,6 +921,70 @@ export class Track {
     });
   }
 
+  buildKickers(scene) {
+    const tex = canvasTexture(256, 64, (g, w, h) => {
+      g.fillStyle = '#c98a4b';
+      g.fillRect(0, 0, w, h);
+      g.strokeStyle = '#a86e36';
+      for (let i = 0; i < 12; i++) { g.beginPath(); g.moveTo(0, i * 6); g.lineTo(w, i * 6 + 3); g.stroke(); }
+      g.fillStyle = '#ffd23f';
+      for (let i = 0; i < 8; i++) {
+        const x = 16 + i * 30;
+        g.beginPath(); g.moveTo(x, 50); g.lineTo(x + 10, 14); g.lineTo(x + 20, 50); g.lineTo(x + 14, 50); g.lineTo(x + 10, 34); g.lineTo(x + 6, 50); g.fill();
+      }
+    });
+    const topMat = new THREE.MeshLambertMaterial({ map: tex });
+    const sideMat = mat('#7a4a22');
+    const half = WALL + 2;
+    for (const k of this.kickers) {
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        const ss = k.s0 + (KICK_LEN * i) / steps;
+        const f = this.frame(ss);
+        const y = (KICK_H * i) / steps + 0.04;
+        pos.push(f.x - f.nx * half, y, f.z - f.nz * half, f.x + f.nx * half, y, f.z + f.nz * half);
+        uv.push(0, i / steps, 1, i / steps);
+        if (i < steps) { const v = i * 2; idx.push(v, v + 1, v + 2, v + 1, v + 3, v + 2); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const top = new THREE.Mesh(geo, topMat);
+      top.material.side = THREE.DoubleSide;
+      scene.add(top);
+      // Back wall and support legs
+      const e = this.frame(k.s1);
+      const back = box(2 * half, KICK_H, 0.3, sideMat);
+      back.position.set(e.x, KICK_H / 2, e.z);
+      back.rotation.y = Math.atan2(e.tx, e.tz);
+      scene.add(back);
+      for (const lat of [-half, half]) {
+        const sidePos = [];
+        for (let i = 0; i < 2; i++) {
+          const f = this.frame(i ? k.s1 : k.s0);
+          sidePos.push(f.x + f.nx * lat, 0, f.z + f.nz * lat);
+        }
+        const f1 = this.frame(k.s1);
+        sidePos.push(f1.x + f1.nx * lat, KICK_H, f1.z + f1.nz * lat);
+        const sg = new THREE.BufferGeometry();
+        sg.setAttribute('position', new THREE.Float32BufferAttribute(sidePos, 3));
+        sg.computeVertexNormals();
+        const side = new THREE.Mesh(sg, new THREE.MeshLambertMaterial({ color: '#7a4a22', side: THREE.DoubleSide }));
+        scene.add(side);
+      }
+      const sgn = sign('JUMP! PRESS DRIFT IN THE AIR', 12, 1.4, { w: 1024, h: 120, bg: '#ffd23f', fg: '#111', font: 'bold 56px system-ui, sans-serif', border: '#111' });
+      const sp = this.point(k.s0 - 30, -(WALL - 1));
+      sgn.position.set(sp.x, 4.5, sp.z);
+      sgn.rotation.y = sp.heading + Math.PI;
+      scene.add(sgn);
+    }
+  }
+
   buildPads(scene) {
     const tex = canvasTexture(64, 128, (g, w, h) => {
       g.fillStyle = '#ff8a00';
@@ -921,8 +999,8 @@ export class Track {
     });
     const padMat = new THREE.MeshBasicMaterial({ map: tex });
     const pads = [
-      { s: this.ramp0 - 26, lat: -5 }, { s: this.ramp0 - 26, lat: 5 },
-      { s: this.nearest(130, -345, -1).s, lat: 0 },
+      { s: this.ramp0 - 26, lat: -6 }, { s: this.ramp0 - 26, lat: 0 }, { s: this.ramp0 - 26, lat: 6 },
+      ...this.kickers.flatMap((k) => [-6, 0, 6].map((lat) => ({ s: k.s0 - 16, lat }))),
       { s: this.nearest(0, 40, -1).s, lat: -6 },
     ];
     for (const pd of pads) {

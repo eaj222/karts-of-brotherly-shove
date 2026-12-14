@@ -95,7 +95,7 @@ export class Hud {
     d.textContent = text;
     const f = $('#hud-feed');
     f.appendChild(d);
-    while (f.children.length > 3) f.removeChild(f.firstChild);
+    while (f.children.length > 2) f.removeChild(f.firstChild);
     setTimeout(() => d.remove(), 4000);
   }
 

@@ -25,6 +25,7 @@ export class Jumpers {
     if (ss < 40 || ss > tr.length - 40) return false;
     if (ss > tr.ramp0 - 35 && ss < tr.pit1 + 25) return false;
     if (ss > tr.wash0 - 15 && ss < tr.wash1 + 15) return false;
+    if (tr.kickers.some((k) => ss > k.s0 - 30 && ss < k.s1 + 20)) return false;
     return true;
   }
 
@@ -119,7 +120,7 @@ export class Jumpers {
       if (k.jumperCooldown > r.time) continue;
       k.jumperCooldown = r.time + 1;
       this.hits = (this.hits || 0) + 1;
-      const hitIt = r.hit(k, null, 'spin', 0.85);
+      const hitIt = r.hit(k, null, 'spin', 0.85, j.kind);
       if (k.isPlayer) {
         r.hud.feed(pick(JUMPER_LINES[j.kind].hit));
         r.jumperHits = (r.jumperHits || 0) + 1;
