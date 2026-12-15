@@ -282,7 +282,7 @@ export class Net {
           c.rollT = rolling ? Math.max(c.rollT, 0.3) : 0;
           if (!had && c.item) race.sound.blip(500, 0.05);
         }
-        if (tokens > c.tokens) race.sound.token();
+        if (tokens > c.tokens) { race.sound.token(); c.coinsGot = (c.coinsGot || 0) + (tokens - c.tokens); }
         c.tokens = tokens;
         c.shieldT = flags & 2 ? 1 : 0;
         if (c.shieldT) race.addLid(c);

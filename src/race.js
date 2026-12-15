@@ -592,6 +592,7 @@ export class Race {
         tk.cooldown = 9;
         tk.mesh.visible = false;
         if (k.tokens < 10) k.tokens++;
+        k.coinsGot = (k.coinsGot || 0) + 1;
         if (k.isPlayer) this.sound.token();
       }
     }
@@ -675,7 +676,7 @@ export class Race {
         const remain = (LAPS + 1 - k.lap) * this.track.length - k.s;
         time = this.raceTime + Math.max(0, remain) / avg;
       }
-      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
+      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, coins: k.coinsGot || 0, santa: this.santaWinner === k, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
     });
     rows.sort((a, b) => {
       if (a.done && b.done) return a.time - b.time;

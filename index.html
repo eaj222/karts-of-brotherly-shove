@@ -28,6 +28,7 @@
       <div class="menu">
         <button class="big" data-go="select">Race</button>
         <button id="to-friend">Race a friend</button>
+        <button data-go="shop">Coin shop 🪙</button>
         <button data-go="creator">Create your racer</button>
         <button data-go="settings">Settings</button>
       </div>
@@ -95,6 +96,17 @@
           <button id="c-delete" class="danger">Delete</button>
           <button class="big" id="c-save">Save racer</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Coin shop -->
+    <section id="screen-shop" class="screen panel-screen">
+      <div class="panel">
+        <h2>Coin shop</h2>
+        <p class="note">You keep every coin you grab in a race, plus a bonus for where you finish (20 for 1st, 12 for 2nd, 8 for 3rd, 4 otherwise). Hit Santa and you get 25 more. In a race, each coin you're holding also makes your kart a little faster.</p>
+        <div id="shop-balance" class="code small-code"></div>
+        <div id="shop-list"></div>
+        <div class="row"><button class="big" data-go="title">Done</button></div>
       </div>
     </section>
 
@@ -182,6 +194,8 @@
       <div id="hud-right">
         <div id="hud-item"><span id="hud-item-icon"></span><span id="hud-item-uses"></span></div>
         <div id="hud-tokens">🪙 0</div>
+        <div id="hud-coinbar"></div>
+        <div id="hud-coinpop"></div>
       </div>
       <button id="hud-pause" aria-label="Pause">II</button>
       <div id="hud-radio" class="hidden"><b>JAWN FM</b> <span id="hud-radio-who"></span> <span id="hud-radio-line"></span></div>

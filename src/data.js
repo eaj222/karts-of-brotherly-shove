@@ -17,6 +17,8 @@ export const KART_BODIES = {
 export const WHEELS = {
   pretzel: { name: 'Soft Pretzels' },
   manhole: { name: 'Manhole Covers' },
+  gold: { name: 'Gold Rims', shop: true },
+  whitewall: { name: 'Whitewalls', shop: true },
 };
 
 export const DRIVERS = [
@@ -139,6 +141,10 @@ export const CUSTOM_OPTIONS = {
     { id: 'paper', name: 'Paper cook hat' },
     { id: 'plume', name: 'Mummer plume' },
     { id: 'tricorn', name: 'Tricorn' },
+    { id: 'headband', name: "Boxer's Headband", shop: true },
+    { id: 'hardhat', name: 'Hard Hat', shop: true },
+    { id: 'crown', name: 'Mummer King Crown', shop: true },
+    { id: 'santa', name: 'Santa Hat', shop: true },
   ],
   lines: ['Yo!', 'Jawn!', 'Get outta here, crumbum!', "We doin' hunos!", 'Wooder ice for everybody!', 'Youse got cooked!'],
 };
@@ -212,3 +218,27 @@ export const SANTA = {
   ],
   santa: ['Ho ho ho!', 'Ho ho... hey!', 'You\'re on the list now, jawn!'],
 };
+
+// Coins you bank after each race buy these in the Coin Shop.
+export const SHOP = [
+  { id: 'paint-gold', type: 'paint', name: 'Gold Paint', value: '#d4af37', price: 60 },
+  { id: 'paint-chrome', type: 'paint', name: 'Chrome Paint', value: '#c9ced6', price: 60 },
+  { id: 'paint-neon', type: 'paint', name: 'Neon Green', value: '#39ff14', price: 40 },
+  { id: 'paint-orange', type: 'paint', name: 'Traffic Cone Orange', value: '#ff6a00', price: 30 },
+  { id: 'paint-sky', type: 'paint', name: 'Water Ice Blue', value: '#7fd6ff', price: 30 },
+  { id: 'paint-night', type: 'paint', name: 'Midnight', value: '#1a1a40', price: 30 },
+  { id: 'hat-headband', type: 'hat', name: "Boxer's Headband", value: 'headband', price: 30 },
+  { id: 'hat-hardhat', type: 'hat', name: 'Hard Hat', value: 'hardhat', price: 50 },
+  { id: 'hat-crown', type: 'hat', name: 'Mummer King Crown', value: 'crown', price: 90 },
+  { id: 'hat-santa', type: 'hat', name: 'Santa Hat', value: 'santa', price: 100 },
+  { id: 'wheels-gold', type: 'wheels', name: 'Gold Rims', value: 'gold', price: 80 },
+  { id: 'wheels-whitewall', type: 'wheels', name: 'Whitewalls', value: 'whitewall', price: 50 },
+  { id: 'line-ard', type: 'line', name: '"Ard, let\'s go!"', value: "Ard, let's go!", price: 20 },
+  { id: 'line-myjawn', type: 'line', name: '"That\'s my jawn!"', value: "That's my jawn!", price: 20 },
+  { id: 'line-hoagie', type: 'line', name: '"Hoagies, not subs!"', value: 'Hoagies, not subs!', price: 20 },
+  { id: 'line-shore', type: 'line', name: '"Down the shore, everything\'s better!"', value: "Down the shore, everything's better!", price: 20 },
+  { id: 'line-wit', type: 'line', name: '"Wit or witout?"', value: 'Wit or witout?', price: 20 },
+  { id: 'line-crumbums', type: 'line', name: '"Youse are all crumbums!"', value: 'Youse are all crumbums!', price: 20 },
+];
+// Coins for where you finish, on top of every coin you grabbed.
+export const PLACE_BONUS = [20, 12, 8, 4, 4, 4, 4, 4];

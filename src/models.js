@@ -142,6 +142,51 @@ function addHat(head, d) {
       head.add(band);
       break;
     }
+    case 'headband': {
+      const b = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 8, 20), kmat('#d9452b'));
+      b.rotation.x = Math.PI / 2;
+      b.position.y = 0.1;
+      head.add(b);
+      break;
+    }
+    case 'hardhat': {
+      const h = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), kmat('#f2c230'));
+      h.position.y = 0.05;
+      head.add(h);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.03, 20), kmat('#f2c230'));
+      brim.position.y = 0.07;
+      head.add(brim);
+      break;
+    }
+    case 'crown': {
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.16, 16, 1, true), kmat('#ffd700', { metalness: 0.7, roughness: 0.25, side: THREE.DoubleSide }));
+      band.position.y = 0.3;
+      head.add(band);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const pt = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), kmat('#ffd700', { metalness: 0.7, roughness: 0.25 }));
+        pt.position.set(Math.sin(a) * 0.24, 0.45, Math.cos(a) * 0.24);
+        head.add(pt);
+        const gem = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), kmat(['#ff3fa4', '#3fd0ff', '#3fff9a'][i % 3]));
+        gem.position.set(Math.sin(a) * 0.27, 0.3, Math.cos(a) * 0.27);
+        head.add(gem);
+      }
+      break;
+    }
+    case 'santa': {
+      const brim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.07, 8, 20), kmat('#ffffff'));
+      brim.rotation.x = Math.PI / 2;
+      brim.position.y = 0.16;
+      head.add(brim);
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.27, 0.55, 16), kmat('#d42a2a'));
+      cone.position.set(0, 0.42, -0.06);
+      cone.rotation.x = -0.4;
+      head.add(cone);
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat('#ffffff'));
+      pom.position.set(0, 0.66, -0.2);
+      head.add(pom);
+      break;
+    }
     case 'tricorn': {
       const t = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 3), kmat('#1b1b1b'));
       t.position.y = 0.24;
@@ -239,7 +284,17 @@ function wheel(type) {
   }
   const w = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 24), kmat('#3a3a3a'));
   w.rotation.z = Math.PI / 2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 8), kmat('#6b6b6b'));
+  if (type === 'whitewall') {
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.27, 24), kmat('#f4f4f4'));
+    wall.rotation.z = Math.PI / 2;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.29, 16), kmat('#c9ced6', { metalness: 0.8, roughness: 0.2 }));
+    hub.rotation.z = Math.PI / 2;
+    const g = new THREE.Group();
+    g.add(w, wall, hub);
+    return g;
+  }
+  const gold = type === 'gold';
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.28, 8), gold ? kmat('#ffd700', { metalness: 0.8, roughness: 0.2 }) : kmat('#6b6b6b'));
   rim.rotation.z = Math.PI / 2;
   const g = new THREE.Group();
   g.add(w, rim);

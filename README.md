@@ -66,6 +66,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/main.js` | Startup, render loop, menu backdrop, race-a-friend screens |
 | `src/net.js` | Two-player connection and race syncing |
 | `src/jumpers.js` | Zombies, Mummers strutters and Santa |
+
+Coins: each coin held in a race adds a little top speed (max 10). After a race you bank every coin you grabbed plus a placing bonus, and spend them in the Coin shop on paint, hats, wheels and catchphrases.
 | `public/sw.js` | Offline cache for home-screen play |
 
 ## Originality

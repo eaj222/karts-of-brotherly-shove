@@ -6,6 +6,8 @@ const DEFAULTS = {
   bestLapMs: {},
   bestRaceMs: {},
   trophies: {},
+  coins: 0,
+  unlocked: [],
   settings: { difficulty: 'wit', autoGas: null, steerAssist: false, sound: true },
 };
 

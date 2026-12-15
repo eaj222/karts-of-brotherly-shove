@@ -1,5 +1,5 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
-import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS } from './data.js';
+import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS } from './data.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
 
@@ -51,6 +51,8 @@ export class Hud {
     this.race = race;
     this.root.classList.remove('hidden');
     $('#hud-feed').innerHTML = '';
+    this.lastTokens = 0;
+    $('#hud-coinbar').innerHTML = '<i></i>'.repeat(10);
   }
 
   hide() {
@@ -135,6 +137,18 @@ export class Hud {
     $('#hud-mph').textContent = mph;
     $('#hud-speed').classList.toggle('hunos', mph >= 100);
     $('#hud-tokens').textContent = `🪙 ${p.tokens}`;
+    if (this.lastTokens == null) this.lastTokens = p.tokens;
+    if (p.tokens !== this.lastTokens) {
+      const up = p.tokens > this.lastTokens;
+      const pop = $('#hud-coinpop');
+      pop.textContent = up ? '+1 speed' : `−${this.lastTokens - p.tokens} 🪙`;
+      pop.style.color = up ? '#7dff7d' : '#ff6060';
+      pop.classList.remove('show');
+      void pop.offsetWidth;
+      pop.classList.add('show');
+      $('#hud-coinbar').innerHTML = Array.from({ length: 10 }, (_, i) => `<i class="${i < p.tokens ? 'on' : ''}"></i>`).join('');
+      this.lastTokens = p.tokens;
+    }
     const itemEl = $('#hud-item');
     if (p.item) {
       if (p.rollT > 0) {
@@ -212,6 +226,76 @@ export class Menus {
     writeSave(this.save);
   }
 
+  // ---------- Coin shop ----------
+  owned(type) {
+    return SHOP.filter((it) => it.type === type && this.save.unlocked.includes(it.id)).map((it) => it.value);
+  }
+
+  paints() {
+    return [...CUSTOM_OPTIONS.paint, ...this.owned('paint')];
+  }
+
+  wheelsList() {
+    return Object.entries(WHEELS).filter(([id, w]) => !w.shop || this.owned('wheels').includes(id));
+  }
+
+  hatsList() {
+    return CUSTOM_OPTIONS.hat.filter((h) => !h.shop || this.owned('hat').includes(h.id));
+  }
+
+  linesList() {
+    return [...CUSTOM_OPTIONS.lines, ...this.owned('line')];
+  }
+
+  renderShop() {
+    $('#shop-balance').textContent = `🪙 ${this.save.coins || 0}`;
+    const list = $('#shop-list');
+    list.innerHTML = '';
+    const groups = [['paint', 'Paint jobs'], ['hat', 'Hats'], ['wheels', 'Wheels'], ['line', 'Catchphrases']];
+    for (const [type, title] of groups) {
+      const h = document.createElement('h3');
+      h.textContent = title;
+      list.appendChild(h);
+      for (const it of SHOP.filter((x) => x.type === type)) {
+        const own = this.save.unlocked.includes(it.id);
+        const row = document.createElement('div');
+        row.className = 'shop-item' + (own ? ' owned' : '');
+        if (type === 'paint') {
+          const sw = document.createElement('span');
+          sw.className = 'sw';
+          sw.style.background = it.value;
+          row.appendChild(sw);
+        }
+        const nm = document.createElement('span');
+        nm.className = 'nm';
+        nm.textContent = it.name;
+        row.appendChild(nm);
+        const b = document.createElement('button');
+        if (own) {
+          b.textContent = 'Owned';
+          b.disabled = true;
+        } else {
+          b.textContent = `🪙 ${it.price}`;
+          b.disabled = (this.save.coins || 0) < it.price;
+          b.addEventListener('click', () => {
+            if ((this.save.coins || 0) < it.price) return;
+            this.save.coins -= it.price;
+            this.save.unlocked.push(it.id);
+            this.persist();
+            this.sound.pickup();
+            this.renderShop();
+          });
+        }
+        row.appendChild(b);
+        list.appendChild(row);
+      }
+    }
+    const tip = document.createElement('p');
+    tip.className = 'note';
+    tip.textContent = 'Paint and wheels show up when you pick your kart. Hats and catchphrases show up in Create your racer.';
+    list.appendChild(tip);
+  }
+
   show(name) {
     this.sound.unlock();
     this.voice.unlock();
@@ -223,6 +307,7 @@ export class Menus {
     if (name === 'kart') this.renderKart();
     if (name === 'creator') this.renderCreator();
     if (name === 'settings') this.renderSettings();
+    if (name === 'shop') this.renderShop();
     if (name === 'title' || name === 'select' || name === 'kart') this.preview();
   }
 
@@ -282,10 +367,10 @@ export class Menus {
     }
     const wg = $('#wheel-grid');
     wg.innerHTML = '';
-    for (const [id, w] of Object.entries(WHEELS)) {
+    for (const [id, w] of this.wheelsList()) {
       wg.appendChild(this.card(w.name, '', id === this.choice.wheels, () => { this.choice.wheels = id; this.renderKart(); this.preview(); }));
     }
-    this.swatches($('#paint-grid'), CUSTOM_OPTIONS.paint, this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
+    this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
     const dg = $('#diff-grid');
     dg.innerHTML = '';
     for (const [id, d] of Object.entries(DIFFICULTIES)) {
@@ -386,7 +471,16 @@ export class Menus {
     $('#c-delete').classList.toggle('hidden', !existing);
     $('#c-name').value = d.name;
     $('#c-plate').value = d.plate || '';
-    $('#c-line').value = d.lines[0];
+    const sel = $('#c-line');
+    const lines = this.linesList();
+    sel.innerHTML = '';
+    for (const l of lines) {
+      const o = document.createElement('option');
+      o.value = l;
+      o.textContent = l;
+      sel.appendChild(o);
+    }
+    sel.value = lines.includes(d.lines[0]) ? d.lines[0] : lines[0];
     const re = () => { this.renderCreator(); };
     const wg = $('#c-weight');
     wg.innerHTML = '';
@@ -396,14 +490,14 @@ export class Menus {
     }
     const hg = $('#c-hat');
     hg.innerHTML = '';
-    for (const h of CUSTOM_OPTIONS.hat) hg.appendChild(this.card(h.name, '', d.hat === h.id, () => { d.hat = h.id; re(); }));
+    for (const h of this.hatsList()) hg.appendChild(this.card(h.name, '', d.hat === h.id, () => { d.hat = h.id; re(); }));
     const kg = $('#c-kart');
     kg.innerHTML = '';
     for (const [id, k] of Object.entries(KART_BODIES)) kg.appendChild(this.card(k.name, '', d.kart === id, () => { d.kart = id; re(); }));
     const whg = $('#c-wheels');
     whg.innerHTML = '';
-    for (const [id, w] of Object.entries(WHEELS)) whg.appendChild(this.card(w.name, '', d.wheels === id, () => { d.wheels = id; re(); }));
-    this.swatches($('#c-paint'), CUSTOM_OPTIONS.paint, d.paint, (c) => { d.paint = c; re(); });
+    for (const [id, w] of this.wheelsList()) whg.appendChild(this.card(w.name, '', d.wheels === id, () => { d.wheels = id; re(); }));
+    this.swatches($('#c-paint'), this.paints(), d.paint, (c) => { d.paint = c; re(); });
     this.creatorPreview();
   }
 
@@ -505,7 +599,11 @@ export class Menus {
         msg += ` Trophy earned on ${DIFFICULTIES[difficulty].name}: ${me === 1 ? 'gold' : me === 2 ? 'silver' : 'bronze'}.`;
       }
     }
-    $('#r-best').textContent = msg;
+    let earned = mine.coins + (PLACE_BONUS[me - 1] || 4) + (mine.santa ? 25 : 0);
+    if (!Number.isFinite(earned)) earned = 0;
+    this.save.coins = (this.save.coins || 0) + earned;
+    msg += ` +${earned} coins (${mine.coins} grabbed, ${PLACE_BONUS[me - 1] || 4} for ${ordinal(me)}${mine.santa ? ', 25 for hitting Santa' : ''}). You have 🪙 ${this.save.coins} to spend in the Coin shop.`;
+    $('#r-best').textContent = msg.trim();
     this.persist();
     this.show('results');
   }
