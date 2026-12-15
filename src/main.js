@@ -109,7 +109,8 @@ const menus = new Menus({
   voice,
   onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
-  onStart: (spec, difficulty, courseId) => {
+  onStart: (spec, difficulty, courseId, gameMode = 'race') => {
+    if (gameMode === 'trial') { endCup(); startRace(spec, difficulty, null, COURSES[courseId] ? courseId : 'broad', null, true); return; }
     if (courseId === 'cup') { startCup(spec, difficulty); return; }
     endCup();
     startRace(spec, difficulty, null, courseId);
@@ -153,12 +154,12 @@ function endCup() {
   menus.onAgain = null;
 }
 
-function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents = null) {
+function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents = null, trial = false) {
   if (race) race.dispose();
   race = null;
   ensureWorld(courseId);
   sound.unlock();
-  lastSetup = { spec, difficulty, courseId, opponents };
+  lastSetup = { spec, difficulty, courseId, opponents, trial };
   const mp = grid && net && net.connected ? net : null;
   race = new Race({
     grid,
@@ -168,6 +169,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
     track,
     playerSpec: spec,
     opponents: opponents || pickOpponents(spec),
+    trial: trial && !mp,
     difficulty,
     settings: save.settings,
     hud,
@@ -176,7 +178,17 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
     voice,
   });
   if (mp) mp.race = race;
+  race.save = save;
   race.onFinished = (rows) => {
+    if (race && race.trial) {
+      const saved = race.saveTrialGhost();
+      race.dispose();
+      race = null;
+      hud.hide();
+      mode = 'menu';
+      menus.showTrialResults(rows, courseId, saved);
+      return;
+    }
     if (race) {
       race.dispose();
       race = null;
@@ -374,7 +386,7 @@ document.getElementById('hud-pause').addEventListener('click', () => setPaused(t
 document.getElementById('p-resume').addEventListener('click', () => setPaused(false));
 document.getElementById('p-restart').addEventListener('click', () => {
   setPaused(false);
-  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId, lastSetup.opponents);
+  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId, lastSetup.opponents, lastSetup.trial);
 });
 document.getElementById('p-quit').addEventListener('click', () => {
   document.getElementById('screen-pause').classList.remove('active');

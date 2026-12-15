@@ -124,6 +124,14 @@ export const STEPS = {
 };
 
 export const RADIO = {
+  trial: [
+    ['Tina from Tacony', 'Time Trial! Just you, the clock, and a see-through version of yourself. Spooky.'],
+    ['Big Sal', 'No traffic, no zombies, no excuses. Go beat your ghost, jawn.'],
+  ],
+  trialDone: [
+    ['Big Sal', 'Clock\'s stopped! Let\'s see if you beat that ghost.'],
+    ['Tina from Tacony', 'That\'s the run. Your ghost is shakin\'.'],
+  ],
   intro: [
     ["Big Sal", "Good mornin', Philly! You're on Jawn FM and the karts are on Broad."],
     ['Tina from Tacony', "Traffic report: Broad Street's a parking lot again. Perfect racing weather."],

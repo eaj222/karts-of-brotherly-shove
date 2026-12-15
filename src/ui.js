@@ -132,7 +132,7 @@ export class Hud {
   updateRace(race) {
     const p = race.player;
     const dt = 1 / 60;
-    $('#hud-pos').innerHTML = `${p.place}<sup>${ordinal(p.place).replace(/\d+/, '')}</sup>`;
+    $('#hud-pos').innerHTML = race.trial ? '⏱️' : `${p.place}<sup>${ordinal(p.place).replace(/\d+/, '')}</sup>`;
     $('#hud-lap').textContent = `LAP ${Math.max(1, Math.min(LAPS, p.lap))}/${LAPS}`;
     $('#hud-time').textContent = fmt(race.raceTime);
     const mph = Math.round(Math.abs(p.speed) * 2.8);
@@ -216,7 +216,7 @@ export class Menus {
     this.onPreview = onPreview;
     this.onStart = onStart;
     this.sound = sound;
-    this.choice = { driverId: 'joey', kart: 'grill', wheels: 'manhole', paint: DRIVERS[0].paint, difficulty: save.settings.difficulty || 'wit', course: save.settings.course || 'broad' };
+    this.choice = { driverId: 'joey', kart: 'grill', wheels: 'manhole', paint: DRIVERS[0].paint, difficulty: save.settings.difficulty || 'wit', course: save.settings.course || 'broad', mode: save.settings.mode || 'race' };
     this.editing = null;
     document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => this.show(b.dataset.go)));
     $('#to-kart').addEventListener('click', () => this.show('kart'));
@@ -390,11 +390,22 @@ export class Menus {
       wg.appendChild(this.card(w.name, '', id === this.choice.wheels, () => { this.choice.wheels = id; this.renderKart(); this.preview(); }));
     }
     this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
+    const mg = $('#mode-grid');
+    mg.innerHTML = '';
+    for (const [id, name, sub] of [['race', 'Race', '8 racers, items, jump-outs'], ['trial', 'Time Trial ⏱️', 'Just you vs the clock and your ghost']]) {
+      mg.appendChild(this.card(name, sub, this.choice.mode === id, () => {
+        this.choice.mode = id;
+        this.save.settings.mode = id;
+        if (id === 'trial' && this.choice.course === 'cup') { this.choice.course = 'broad'; this.save.settings.course = 'broad'; }
+        this.persist();
+        this.renderKart();
+      }));
+    }
     const cg = $('#course-grid');
     cg.innerHTML = '';
     const cupBest = (this.save.cups || {})[this.choice.difficulty];
     const cupMedal = cupBest ? ` ${cupBest === 1 ? '🥇' : cupBest === 2 ? '🥈' : '🥉'}` : '';
-    cg.appendChild(this.card(`🏆 ${CUP.name}${cupMedal}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === 'cup', () => {
+    if (this.choice.mode !== 'trial') cg.appendChild(this.card(`🏆 ${CUP.name}${cupMedal}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === 'cup', () => {
       this.choice.course = 'cup';
       this.save.settings.course = 'cup';
       this.persist();
@@ -613,7 +624,38 @@ export class Menus {
     this.save.settings.difficulty = this.choice.difficulty;
     this.persist();
     this.hideAll();
-    this.onStart(this.spec(), this.choice.difficulty, this.choice.course);
+    this.onStart(this.spec(), this.choice.difficulty, this.choice.course, this.choice.mode);
+  }
+
+  showTrialResults(rows, courseId, ghostSaved) {
+    const mine = rows.find((r) => r.isPlayer);
+    $('#r-title').textContent = `Time Trial: ${fmt(mine.time)}`;
+    $('#r-again').textContent = 'Try again';
+    $('#r-cup').classList.add('hidden');
+    $('#r-trophy').className = 'hidden';
+    $('#r-table').innerHTML = (mine.laps || []).map((t, i) => `<tr class="${t === mine.best ? 'me' : ''}"><td>Lap ${i + 1}</td><td>${fmt(t)}</td><td>${t === mine.best ? 'best' : ''}</td></tr>`).join('');
+    let msg = '';
+    const ms = Math.round(mine.time * 1000);
+    const prevRace = this.save.bestRaceMs[courseId];
+    if (!prevRace || ms < prevRace) {
+      this.save.bestRaceMs[courseId] = ms;
+      msg += prevRace ? `New course record! Old one was ${fmt(prevRace / 1000)}. ` : 'First course record set! ';
+    } else msg += `Course record: ${fmt(prevRace / 1000)}. `;
+    if (mine.best != null) {
+      const lms = Math.round(mine.best * 1000);
+      const prevLap = this.save.bestLapMs[courseId];
+      if (!prevLap || lms < prevLap) {
+        this.save.bestLapMs[courseId] = lms;
+        msg += `New best lap: ${fmt(mine.best)}! `;
+      }
+    }
+    if (ghostSaved) msg += 'Your ghost now runs your fastest lap. ';
+    const earned = mine.coins || 0;
+    this.save.coins = (this.save.coins || 0) + earned;
+    if (earned) msg += `+${earned} coins grabbed.`;
+    $('#r-best').textContent = msg.trim();
+    this.persist();
+    this.show('results');
   }
 
   showResults(rows, difficulty, friendly = false, courseId = 'broad', cup = null) {

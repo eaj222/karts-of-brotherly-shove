@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Jumpers, makeJumperMesh } from './jumpers.js';
 import { buildKart, buildPigeonFlock, buildSnowball, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
+import { loadGhost, saveGhost, sampleGhost, GHOST_STEP } from './ghost.js';
 import { customVoice } from './audio.js';
 import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS } from './data.js';
 
@@ -63,8 +64,25 @@ class Kart {
   }
 }
 
+function ghostMesh(spec) {
+  const m = buildKart(spec);
+  m.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    o.material.transparent = true;
+    o.material.opacity = 0.45;
+    if (o.material.emissive) o.material.emissive.set('#3fa8ff');
+    o.material.depthWrite = false;
+    o.castShadow = false;
+  });
+  if (m.userData.shadow) m.userData.shadow.visible = false;
+  m.rotation.order = 'YXZ';
+  return m;
+}
+
 export class Race {
-  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input, voice, grid, net }) {
+  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input, voice, grid, net, trial = false }) {
+    this.trial = trial;
     this.voice = voice;
     this.net = net || null;
     this.role = net ? net.role : 'solo';
@@ -99,7 +117,7 @@ export class Race {
 
     this.karts = [];
     // Player starts at the back of the grid, like an underdog should.
-    const order = grid || [...opponents.map((o) => ({ spec: o, role: 'ai' })), { spec: playerSpec, role: 'local' }];
+    const order = trial ? [{ spec: playerSpec, role: 'local' }] : grid || [...opponents.map((o) => ({ spec: o, role: 'ai' })), { spec: playerSpec, role: 'local' }];
     order.forEach((entry, i) => {
       const k = new Kart(entry.spec, entry.role === 'local');
       k.index = i;
@@ -121,12 +139,83 @@ export class Race {
     this.placeKarts();
     this.snapCamera();
     this.hud.showRace(this);
-    this.radio(pick(RADIO.intro));
+    this.radio(pick(trial ? RADIO.trial : RADIO.intro));
     this.jumpers = new Jumpers(this);
+    if (trial) this.setupTrial(playerSpec);
+  }
+
+  // ---------- Time Trial ----------
+  setupTrial(spec) {
+    const tr = this.track;
+    const courseId = tr.course.id;
+    this.courseId = courseId;
+    for (const sl of tr.itemSlots) { sl.mesh.visible = false; sl.cooldown = 1e9; }
+    // Three cheesesteaks to boost with, like a real time trial.
+    this.player.item = 'cheesesteak';
+    this.player.itemUses = 3;
+    this.ghost = loadGhost(courseId);
+    this.ghostMesh = null;
+    if (this.ghost) {
+      this.ghostMesh = ghostMesh(this.ghost.spec || spec);
+      this.ghostMesh.visible = false;
+      this.scene.add(this.ghostMesh);
+    }
+    this.rec = [];
+    this.recT = 0;
+    this.bestRun = null; // best lap recorded this session: { time, f }
+  }
+
+  updateTrial(dt) {
+    const p = this.player;
+    const tr = this.track;
+    if (p.lap >= 1 && !p.finished) {
+      this.recT += dt;
+      while (this.recT >= GHOST_STEP * this.rec.length) {
+        const r2 = (v) => Math.round(v * 100) / 100;
+        this.rec.push([r2(p.x), r2(p.z), r2(p.y), r2(p.heading), r2(p.s)]);
+      }
+    }
+    const gm = this.ghostMesh;
+    if (gm) {
+      const smp = p.lap >= 1 && p.lap <= LAPS ? sampleGhost(this.ghost, this.raceTime - p.lapStart) : null;
+      gm.visible = !!smp;
+      if (smp) {
+        gm.position.set(smp[0], smp[2] + tr.hill(smp[4]), smp[1]);
+        gm.rotation.y = smp[3];
+        gm.rotation.x = smp[2] < 0.5 ? -Math.atan(tr.slope(smp[4])) : 0;
+        gm.userData.wheels.forEach((w) => { w.rotation.x += 0.4; });
+      }
+    }
+  }
+
+  trialLap(k, lapTime) {
+    const best = this.save?.bestLapMs?.[this.courseId];
+    const ref = this.ghost ? this.ghost.time : best ? best / 1000 : null;
+    let text = `Lap ${k.lap - 1}: ${fmtTime(lapTime)}`;
+    let color = '#ffffff';
+    if (ref != null) {
+      const d = lapTime - ref;
+      text += ` (${d < 0 ? '−' : '+'}${Math.abs(d).toFixed(2)})`;
+      color = d < 0 ? '#7dff7d' : '#ff8a8a';
+    }
+    this.popup(text, color, 'announcer');
+    if (!this.bestRun || lapTime < this.bestRun.time) this.bestRun = { time: lapTime, f: this.rec };
+    this.rec = [];
+    this.recT = 0;
+  }
+
+  // Keep the fastest lap as the ghost for next time.
+  saveTrialGhost() {
+    if (!this.trial || !this.bestRun) return false;
+    if (this.ghost && this.ghost.time <= this.bestRun.time) return false;
+    const sp = this.player.spec;
+    saveGhost(this.courseId, { time: this.bestRun.time, f: this.bestRun.f, spec: { kart: sp.kart, wheels: sp.wheels, paint: sp.paint, driver: sp.driver, plate: sp.plate } });
+    return true;
   }
 
   dispose() {
     this.disposed = true;
+    if (this.ghostMesh) this.scene.remove(this.ghostMesh);
     if (this.net) this.net.clearMirror(this.scene);
     for (const k of this.karts) this.scene.remove(k.mesh);
     for (const p of this.projectiles) this.scene.remove(p.mesh);
@@ -214,8 +303,9 @@ export class Race {
       this.updateProjectiles(dt);
       this.updateTraps(dt);
       this.updateFlocks(dt);
-      this.jumpers.update(dt);
+      if (!this.trial) this.jumpers.update(dt);
     }
+    if (this.trial) this.updateTrial(dt);
     this.particles.update(dt);
     this.rank();
     this.updateBetsy(dt);
@@ -663,7 +753,10 @@ export class Race {
     }
     if (k.prevS > L * 0.75 && k.s < L * 0.25) {
       k.lap++;
-      if (k.lap >= 2 && !k.finished) k.lapTimes.push(this.raceTime - k.lapStart);
+      if (k.lap >= 2 && !k.finished) {
+        k.lapTimes.push(this.raceTime - k.lapStart);
+        if (this.trial && k.isPlayer) this.trialLap(k, this.raceTime - k.lapStart);
+      }
       k.lapStart = this.raceTime;
       if (k.lap > LAPS && !k.finished) this.finish(k);
       else if (k.isPlayer) {
@@ -688,7 +781,10 @@ export class Race {
       const place = this.finishOrder.length;
       this.sound.bell();
       setTimeout(() => this.sound.bell(), 450);
-      if (place === 1) {
+      if (this.trial) {
+        this.radio(pick(RADIO.trialDone));
+        this.popup('TIME!', '#ffd700');
+      } else if (place === 1) {
         this.radio(pick(RADIO.finishWin));
         this.popup(pick(LINGO.win), '#ffd700');
       } else {
@@ -699,7 +795,7 @@ export class Race {
         this.particles.emit(k.x, 4, k.z, 20, { color: pick(['#b22234', '#ffffff', '#3c3b6e', '#ffd700']), speed: 10, up: 6, life: 1.6, gravity: 6, spread: 8 });
       }
       this.state = 'finished';
-      this.hud.countdown(place === 1 ? 'YOU WIN!' : `${ordinal(place)} PLACE`);
+      this.hud.countdown(this.trial ? fmtTime(k.finishTime) : place === 1 ? 'YOU WIN!' : `${ordinal(place)} PLACE`);
       this.finishAt = this.time + 3.2;
     }
   }
@@ -712,7 +808,7 @@ export class Race {
         const remain = (LAPS + 1 - k.lap) * this.track.length - k.s;
         time = this.raceTime + Math.max(0, remain) / avg;
       }
-      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, ranSteps: !!k.ranSteps, coins: k.coinsGot || 0, santa: this.santaWinner === k, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
+      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, ranSteps: !!k.ranSteps, coins: k.coinsGot || 0, santa: this.santaWinner === k, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, laps: [...k.lapTimes], done: k.finished };
     });
     rows.sort((a, b) => {
       if (a.done && b.done) return a.time - b.time;
@@ -1434,6 +1530,12 @@ export class Race {
     this.camera.fov += (fov - this.camera.fov) * Math.min(1, dt * 4);
     this.camera.updateProjectionMatrix();
   }
+}
+
+export function fmtTime(t) {
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return `${m}:${s < 10 ? '0' : ''}${s.toFixed(1)}`;
 }
 
 export function ordinal(n) {
