@@ -45,9 +45,22 @@ export const CUPS = {
       0: LOSE,
     },
   },
+  jawn: {
+    id: 'jawn',
+    name: 'Jawn Cup',
+    icon: '✨',
+    trophy: '🔔',
+    courses: ['potholes', 'tailgate', 'shore', 'cityhall'],
+    radio: {
+      1: ['Big Sal', 'THE JAWN CUP! Top of City Hall! Proclaim liberty throughout all the land, baby!'],
+      2: ['Tina from Tacony', 'Second in the Jawn Cup. You climbed City Hall. Most people just take the elevator.'],
+      3: ['Big Sal', 'Bronze in the big one. Philly\'s proud of you. Philly\'s just bad at showing it.'],
+      0: LOSE,
+    },
+  },
 };
 
-export const CUP_ORDER = ['cheesesteak', 'waterice', 'pretzel'];
+export const CUP_ORDER = ['cheesesteak', 'waterice', 'pretzel', 'jawn'];
 export const CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 export const CUP_PRIZE = [60, 40, 25];
 // Older saves just said 'cup'.

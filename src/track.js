@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURSES, ARENA } from './courses.js';
+import { buildPotholes, buildTailgate, buildShore, buildCityHallTower } from './scenery4.js';
 import { buildSchuylkill, buildBridge, buildEasternState, buildPennsLanding, buildWater } from './scenery3.js';
 import { surfaceTexture, buildOldCity, buildWissahickon, buildManayunk, buildReading, buildCrossers, makeCrowd } from './scenery2.js';
 import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken, buildCrate } from './models.js';
@@ -72,7 +73,8 @@ export class Track {
     // Bumpy cobbles, the creek ford and narrow spots like the covered bridge.
     const sOf = ([x, z]) => this.nearest(x, z, -1).s;
     this.roughZones = (course.rough || []).map(([a, b]) => [sOf(a), sOf(b)]);
-    this.fords = course.ford ? [sOf(course.ford)] : [];
+    this.fords = course.ford ? [sOf(course.ford)] : (course.sand || []).map(sOf);
+    this.fordSand = !!course.sand;
     const zone = (pair) => pair.map(sOf).sort((a, b) => a - b);
     this.narrows = [...(course.coveredBridge ? [course.coveredBridge] : []), ...(course.tunnels || [])].map((p) => zone(p).concat(course.roadHalf + 1.5));
     this.windZones = (course.wind || []).map(zone);
@@ -416,7 +418,7 @@ export class Track {
     if (!c.noHomes) this.buildRowhomes(scene);
     if (!c.arena && !c.indoor) {
       if (!c.forest && !c.prison) this.buildLamps(scene);
-      if (!c.prison && !c.barriers) this.buildTrees(scene);
+      if (!c.prison && !c.barriers && !c.lots && !c.elevated) this.buildTrees(scene);
     }
     if (c.medianCars) this.buildMedianCars(scene);
     if (c.buses) this.buildBuses(scene);
@@ -434,6 +436,10 @@ export class Track {
     if (c.scenery === 'bridge') buildBridge(this, scene);
     if (c.scenery === 'easternstate') buildEasternState(this, scene);
     if (c.scenery === 'pennslanding') buildPennsLanding(this, scene);
+    if (c.scenery === 'potholes') buildPotholes(this, scene);
+    if (c.scenery === 'tailgate') buildTailgate(this, scene);
+    if (c.scenery === 'shore') buildShore(this, scene);
+    if (c.scenery === 'cityhall') buildCityHallTower(this, scene);
     if (c.crowds) buildCrossers(this, scene, c.crowds, 'crowd', makeCrowd, 11);
     if (c.geese) this.buildGeese(scene);
     if (c.cones) this.buildCones(scene);
@@ -1209,6 +1215,9 @@ export class Track {
     for (let s = 20; s < this.length - 20; s += 46) {
       if (this.inWash(s) || this.inWash(s + 8) || (s > this.ramp0 - 30 && s < this.pit1 + 10)) continue;
       if (this.inMarket(s, 20) || this.kickers.some((k) => s > k.s0 - 20 && s < k.s1 + 30)) continue;
+      // No trees on sharp corners: karts that cut the corner get hung up on them.
+      const fa = this.frame(s - 18), fb = this.frame(s + 18);
+      if (fa.tx * fb.tx + fa.tz * fb.tz < 0.88) continue;
       for (const sd of [-1, 1]) {
         const lat = sd * (this.wall - 3);
         const p = this.point(s, lat);

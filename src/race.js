@@ -470,8 +470,12 @@ export class Race {
     }
     if (tr.fords.length && tr.fordAt(k.s) && k.y < 0.3) {
       if (k.boostT <= 0) top *= 0.8;
-      if (Math.abs(k.speed) > 6 && Math.random() < 0.7) this.particles.emit(k.x, 0.4 + tr.hill(k.s), k.z, 3, { color: '#bfe8ff', speed: 5, up: 4, life: 0.5, spread: 1, abs: true });
-      if (k.isPlayer && !k.inFord) { this.sound.splash(); k.inFord = true; }
+      if (Math.abs(k.speed) > 6 && Math.random() < 0.7) this.particles.emit(k.x, 0.4 + tr.hill(k.s), k.z, 3, { color: tr.fordSand ? '#e8d6a0' : '#bfe8ff', speed: 5, up: tr.fordSand ? 2 : 4, life: 0.5, spread: 1, abs: true });
+      if (k.isPlayer && !k.inFord) {
+        if (tr.fordSand) this.popup('Sand on the boards!', '#e8d6a0');
+        else this.sound.splash();
+        k.inFord = true;
+      }
     } else k.inFord = false;
     const offroad = !this.arena && !tr.course.barriers && Math.abs(k.lat) > tr.roadHalf + 0.6;
     if (offroad && k.boostT <= 0) top *= 0.62;
@@ -714,7 +718,17 @@ export class Race {
       if (!hz.active || k.y > 2) continue;
       if ((k.x - hz.x) ** 2 + (k.z - hz.z) ** 2 < (hz.r + 1.1) ** 2 && !(k.hazardCooldown > this.time)) {
         k.hazardCooldown = this.time + 1.2;
-        if (this.hit(k, null, 'spin', 0.8, hz.kind) && !k.isRemote) k.speed *= 0.6;
+        if (hz.kind === 'seagull') {
+          // Seagulls don't hurt. They just take your stuff.
+          if (k.item && k.rollT <= 0 && !k.isMirror) {
+            const name = ITEMS[k.item].name;
+            k.item = null;
+            k.itemUses = 0;
+            if (k.isPlayer) { this.popup(`A seagull stole your ${name}!`, '#ffffff', 'announcer'); this.sound.blip(900, 0.15, 'square', 0.08); }
+          }
+          continue;
+        }
+        if (this.hit(k, null, hz.hitKind || 'spin', hz.dur || 0.8, hz.kind) && !k.isRemote && !hz.hitKind) k.speed *= 0.6;
       }
     }
   }

@@ -54,6 +54,15 @@ The third cup, with a golden soft pretzel for the winner.
 - **Eastern State Spook:** night inside the old prison. Race down the vaulted cellblocks, round the hub, and dodge ghosts drifting across the yard.
 - **Penn's Landing Pier:** along the waterfront past the tall ships, then out on the pier across the ice rink, where your steering barely grips.
 
+## Jawn Cup
+
+The fourth cup, with a golden Liberty Bell for the winner.
+
+- **Pothole Panic:** South Philly rowhome blocks lit up for the holidays. The potholes never get fixed, so every one bounces you. Watch for the blow-up snowmen.
+- **Tailgate Lots:** through the stadium parking lots on game day. Weave between parked cars, tents and smoking grills while footballs fly across the lot.
+- **Down the Shore:** off the expressway and onto the boardwalk. Sand drifts on the planks slow you down, the Ferris wheel spins, and seagulls swoop in and steal your item.
+- **City Hall Tower:** the grand finale. Climb the elevated track around the tower, past the clocks and the statue on top, and finish under the arch in the plaza.
+
 ## Time Trial
 
 On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the course with three cheesesteak boosts: no rivals, no item boxes, no jump-outs. After each lap you see your time and how far ahead or behind your best you are. Your fastest lap is saved as a see-through blue **ghost** that races you next time. Course records and best laps are kept for each course.
@@ -117,6 +126,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
 | `src/scenery2.js` | Water Ice Cup set pieces: road surfaces, Old City landmarks, the woods and covered bridge, the canal and the Wall, the market hall, crowds |
 | `src/scenery3.js` | Soft Pretzel Cup set pieces: traffic, barriers, the bridge and train, the prison, tall ships and the ice rink |
+| `src/scenery4.js` | Jawn Cup set pieces: potholes and holiday lights, the tailgate lots, the boardwalk and beach, and City Hall Tower |
 | `src/arena.js` | Battle and Big Air in The Bowl Under 95: launch ramps, scoring, timer and arena AI |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |

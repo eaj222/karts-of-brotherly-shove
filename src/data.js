@@ -248,6 +248,8 @@ export const WIPEOUT_BY = {
   geese: ['Geese! Why is it always geese?!', 'That goose looked me dead in the eye!', 'Honk if you hate geese!'],
   boathouse: ['Who parked a boathouse there?!'],
   cone: ['Cones! On a race day?!', 'PennDOT strikes again!', 'Who leaves cones in the lane?!'],
+  football: ['Football to the helmet! I don\'t even have a helmet!', 'Who threw that?! Nice spiral though.', 'Incomplete pass! Off my kart!'],
+  grill: ['I got burger grease on my wheels!'],
   traffic: ['Schuylkill\'s a parking lot again!', 'Who taught you to merge?!', 'Rear-ended on the expressway. Classic.'],
   ghost: ['A GHOST! I saw a ghost!', 'Something cold just went through me!', 'Boooo yourself, jawn!'],
   rubble: ['Who left a wall in the road?!', 'That brick\'s older than my grandpop!'],
