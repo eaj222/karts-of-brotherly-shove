@@ -2000,6 +2000,46 @@ export class Track {
       tube.userData.lifted = true;
       scene.add(tube);
     }
+    // "Join, or Die": the old segmented-snake cartoon, as the battle banner.
+    {
+      const tex = canvasTexture(1024, 256, (g, w, h) => {
+        g.fillStyle = '#f2e6c9';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#3a2a1a';
+        g.lineWidth = 8;
+        g.strokeRect(6, 6, w - 12, h - 12);
+        const labels = ['N.E.', 'N.Y.', 'N.J.', 'P.', 'M.', 'V.', 'N.C.', 'S.C.'];
+        g.fillStyle = '#2a1a10';
+        for (let i = 0; i < 8; i++) {
+          const x = 70 + i * 92;
+          const y = 150 + Math.sin(i * 1.1) * 26;
+          g.beginPath();
+          g.ellipse(x, y, 40, 16, Math.cos(i * 1.1) * 0.6, 0, Math.PI * 2);
+          g.fill();
+          g.font = 'bold 22px Georgia, serif';
+          g.fillText(labels[i], x - 16, y + 46);
+        }
+        g.beginPath();
+        g.moveTo(70 + 7 * 92 + 30, 135); g.lineTo(70 + 7 * 92 + 80, 118); g.lineTo(70 + 7 * 92 + 52, 158); g.fill();
+        g.font = 'bold italic 64px Georgia, serif';
+        g.textAlign = 'center';
+        g.fillText('JOIN, or DIE.', w / 2, 74);
+      });
+      const ban = new THREE.Mesh(new THREE.PlaneGeometry(32, 8), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+      const bs = this.length * 0.25;
+      const bp = this.point(bs, this.outerSign * (this.wall + 6));
+      ban.position.set(bp.x, H + 8, bp.z);
+      const bc = this.point(bs, 0);
+      ban.lookAt(bc.x, H + 8, bc.z);
+      ban.userData.lifted = true;
+      scene.add(ban);
+      for (const d of [-15.5, 15.5]) {
+        const q = this.point(bs + d, this.outerSign * (this.wall + 6));
+        const pole = box(0.35, 12, 0.35, '#3a2a1a', q.x, H + 6, q.z);
+        pole.userData.lifted = true;
+        scene.add(pole);
+      }
+    }
     if (this.course.scenery !== 'bowl') {
       // Any oval: a flat deck strip outside, the island filled in, and a drop
       // down from the deck's outer edge.

@@ -227,6 +227,8 @@ export class Menus {
     $('#to-kart').addEventListener('click', () => this.show('kart'));
     $('#start-race').addEventListener('click', () => this.start());
     $('#r-again').addEventListener('click', () => (this.onAgain ? this.onAgain() : this.start()));
+    $('#to-montage').addEventListener('click', () => this.onMontage && this.onMontage('title'));
+    $('#r-montage').addEventListener('click', () => this.onMontage && this.onMontage('results'));
     this.bindCreator();
     this.bindSettings();
   }
@@ -318,6 +320,7 @@ export class Menus {
     if (name === 'settings') this.renderSettings();
     if (name === 'shop') this.renderShop();
     if (name === 'title' || name === 'select' || name === 'kart') this.preview();
+    if (name === 'title') $('#to-montage').classList.toggle('hidden', !this.isUnlocked('montage'));
   }
 
   hideAll() {
@@ -639,6 +642,17 @@ export class Menus {
     const s = this.save.settings;
     $('#s-autogas').addEventListener('change', (e) => { s.autoGas = e.target.checked; this.persist(); this.applySettings(); });
     $('#s-assist').addEventListener('change', (e) => { s.steerAssist = e.target.checked; this.persist(); });
+    $('#s-tilt').addEventListener('change', async (e) => {
+      let on = e.target.checked;
+      // iPhones ask permission for motion first.
+      if (on && window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try { on = (await DeviceOrientationEvent.requestPermission()) === 'granted'; } catch { on = false; }
+        e.target.checked = on;
+      }
+      s.tilt = on;
+      this.persist();
+      this.applySettings();
+    });
     $('#s-sound').addEventListener('change', (e) => { s.sound = e.target.checked; this.sound.setEnabled(s.sound); this.persist(); });
     $('#s-voices').addEventListener('change', (e) => {
       s.voices = e.target.checked;
@@ -669,6 +683,8 @@ export class Menus {
     const s = this.save.settings;
     $('#s-autogas').checked = !!s.autoGas;
     $('#s-assist').checked = !!s.steerAssist;
+    $('#s-tilt').checked = !!s.tilt;
+    $('#s-tilt-wrap').classList.toggle('hidden', !document.body.classList.contains('touch'));
     $('#s-sound').checked = s.sound !== false;
     $('#s-voices').checked = s.voices !== false;
     const gg = $('#s-graphics');
@@ -696,6 +712,7 @@ export class Menus {
 
   applySettings() {
     document.body.classList.toggle('autogas', !!this.save.settings.autoGas);
+    if (this.onTilt) this.onTilt(!!this.save.settings.tilt);
   }
 
   start() {
@@ -713,6 +730,7 @@ export class Menus {
     $('#r-again').textContent = 'Run it back';
     $('#r-cup').classList.add('hidden');
     $('#r-trophy').className = 'hidden';
+    $('#r-montage').classList.add('hidden');
     $('#r-table').innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${r.score} pts${mode === 'bigair' && r.bestTrick ? ` · best ${r.bestTrick}` : ''}</td></tr>`).join('');
     this.save.bestScore = this.save.bestScore || {};
     let msg = '';
@@ -802,6 +820,14 @@ export class Menus {
             mine[difficulty] = rank;
             if (CUP.id === 'cheesesteak') { this.save.cups = this.save.cups || {}; this.save.cups[difficulty] = rank; }
             cupMsg += ` New best Cup on ${DIFFICULTIES[difficulty].name}!`;
+          }
+          // Finishing a cup on Whiz Wit unlocks the training montage.
+          if (difficulty === 'whiz') {
+            if (!this.isUnlocked('montage')) {
+              this.save.unlocked.push('earn:montage');
+              cupMsg += ' 🎬 UNLOCKED: your training montage! Watch it below, or any time from the main menu.';
+            }
+            $('#r-montage').classList.remove('hidden');
           }
           // The Jawn: gold in every cup on Whiz Wit.
           const allGold = CUP_ORDER.every((id) => (this.save.cupResults[id] || {}).whiz === 1);

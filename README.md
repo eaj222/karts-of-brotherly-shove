@@ -87,6 +87,12 @@ A fuzzy green blob nobody can describe. Win the gold in all four cups on Whiz Wi
 
 Each race, Meter Marge (the rival) always races, and the rest of the field is a random mix of the other drivers.
 
+## Extras
+
+- **Training montage:** finish any cup in the top 3 on Whiz Wit to unlock a short montage of your driver training around the city (sit-ups on a stoop, pushing a stalled bus, outrunning pigeons, flipping cheesesteaks). Watch it from the results screen or the main menu.
+- **Tilt to steer:** on phones, turn it on in Settings and steer by turning the phone like a wheel. The arrow buttons still work.
+- Every arena flies a "Join, or Die" banner, and the friend lobby reminds you that We the People want a rematch.
+
 ## Play a friend
 
 Two phones can play each other: a race (plus 6 computer racers), Battle or Big Air. One player taps **Play a friend → Host a race** and reads out the 4-letter code; the other taps **Play a friend**, types the code and taps **Join**.

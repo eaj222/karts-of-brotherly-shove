@@ -24,12 +24,14 @@
         <div class="logo-top">KARTS OF</div>
         <div class="logo-main">BROTHERLY<br />SHOVE</div>
         <div class="tagline">No love lost on Broad Street.</div>
+        <div class="tagline2">Made in the City of Brotherly Love</div>
       </div>
       <div class="menu">
         <button class="big" data-go="select">Race</button>
         <button id="to-friend">Play a friend</button>
         <button data-go="shop">Coin shop 🪙</button>
         <button data-go="creator">Create your racer</button>
+        <button id="to-montage" class="hidden">🎬 Training montage</button>
         <button data-go="settings">Settings</button>
       </div>
       <div class="foot">An original Philly kart racer. Add it to your home screen to play like an app.</div>
@@ -123,6 +125,7 @@
     <section id="screen-friend" class="screen panel-screen">
       <div class="panel narrow">
         <h2>Play a friend</h2>
+        <p class="lobby-motto">We the People… want a rematch.</p>
         <p class="note">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. You play with the driver and kart you picked last. The host picks what to play.</p>
         <div id="f-pick" class="menu">
           <button class="big" id="f-host">Host a race</button>
@@ -154,6 +157,7 @@
         <h2>Settings</h2>
         <label class="toggle"><input type="checkbox" id="s-autogas" /> Auto-gas (the kart accelerates for you)</label>
         <label class="toggle"><input type="checkbox" id="s-assist" /> Steering help (keeps you off the walls)</label>
+        <label class="toggle" id="s-tilt-wrap"><input type="checkbox" id="s-tilt" /> Tilt to steer (turn the phone like a steering wheel; the arrow buttons still work)</label>
         <label class="toggle"><input type="checkbox" id="s-sound" /> Sound</label>
         <label class="toggle"><input type="checkbox" id="s-voices" /> Drivers and radio talk out loud</label>
         <h3>Graphics</h3>
@@ -191,8 +195,12 @@
           <button data-go="select">Change racer</button>
           <button class="big" id="r-again">Race again</button>
         </div>
+        <button id="r-montage" class="big hidden">🎬 Watch your training montage</button>
       </div>
     </section>
+
+    <!-- Training montage overlay -->
+    <div id="montage" class="hidden"><div id="montage-cap"></div><button id="montage-skip">Skip ▶▶</button></div>
 
     <!-- Pause -->
     <section id="screen-pause" class="screen panel-screen">

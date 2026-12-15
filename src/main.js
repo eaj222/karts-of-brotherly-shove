@@ -10,6 +10,7 @@ import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
 import { COURSES, ARENAS } from './courses.js';
+import { Montage } from './montage.js';
 import { CupRun, cupOf } from './cup.js';
 
 const canvas = document.getElementById('game');
@@ -119,6 +120,7 @@ const menus = new Menus({
     startRace(spec, difficulty, null, courseId);
   },
 });
+menus.onTilt = (on) => input.setTilt(on);
 menus.applySettings();
 
 const COUSINS = ['Cousin Dom', 'Cousin Ange', 'Cousin Ritchie', 'Cousin Theresa'];
@@ -467,6 +469,18 @@ function resize() {
 addEventListener('resize', resize);
 resize();
 
+// ---------- Training montage ----------
+let montage = null;
+let montageBack = 'title';
+menus.onMontage = (back) => {
+  montageBack = back;
+  menus.hideAll();
+  montage = new Montage(menus.spec(), sound);
+  mode = 'montage';
+};
+document.getElementById('montage-skip').addEventListener('click', () => montage && montage.finish());
+addEventListener('resize', () => montage && montage.resize());
+
 const clock = new THREE.Timer();
 let gt = 0;
 function frame() {
@@ -474,6 +488,16 @@ function frame() {
   clock.update();
   const dt = Math.min(clock.getDelta(), 0.1);
   gt += dt;
+  if (mode === 'montage' && montage) {
+    montage.update(dt);
+    renderer.render(montage.scene, montage.camera);
+    if (montage.done) {
+      montage = null;
+      mode = 'menu';
+      menus.show(montageBack);
+    }
+    return;
+  }
   if (mode === 'race' && race) {
     if (input.consumePause()) setPaused(!paused);
     // A two-player race keeps running while the pause menu is up.
@@ -503,4 +527,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Debug hook for automated checks.
-window.__kobs = { get race() { return race; }, get net() { return net; }, startRace, menus, renderer };
+window.__kobs = { get race() { return race; }, get net() { return net; }, get montage() { return montage; }, startRace, menus, renderer };

@@ -122,11 +122,30 @@ export class Input {
     zone.addEventListener('pointercancel', end);
   }
 
+  // Tilt to steer: hold the phone sideways and turn it like a steering wheel.
+  setTilt(on) {
+    this.tiltOn = on;
+    this.tilt = 0;
+    if (on && !this._tiltBound) {
+      this._tiltBound = true;
+      addEventListener('deviceorientation', (e) => {
+        if (e.beta == null) return;
+        const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 90;
+        const raw = ang === 90 ? e.beta : ang === 270 || ang === -90 ? -e.beta : e.gamma;
+        let v = raw / 24;
+        if (Math.abs(v) < 0.1) v = 0;
+        this.tilt = Math.max(-1, Math.min(1, v));
+      });
+    }
+  }
+
   read(autoGas) {
     const k = this.keys;
     let steer = 0;
-    if (k.has('ArrowLeft') || k.has('KeyA') || this.touch.left) steer -= 1;
-    if (k.has('ArrowRight') || k.has('KeyD') || this.touch.right) steer += 1;
+    if (this.tiltOn) steer = this.tilt || 0;
+    const left = k.has('ArrowLeft') || k.has('KeyA') || this.touch.left;
+    const right = k.has('ArrowRight') || k.has('KeyD') || this.touch.right;
+    if (left || right) steer = (right ? 1 : 0) - (left ? 1 : 0);
     if (this.joy) steer = this.joy;
     let gas = k.has('ArrowUp') || k.has('KeyW') || this.touch.gas;
     const brake = k.has('ArrowDown') || k.has('KeyS') || k.has('KeyX') || this.touch.brake;
