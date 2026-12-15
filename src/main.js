@@ -8,6 +8,7 @@ import { Sound, Voice } from './audio.js';
 import { loadSave, writeSave } from './save.js';
 import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
+import { Net } from './net.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -121,12 +122,15 @@ function pickOpponents(playerSpec) {
   return field.slice(0, 7);
 }
 
-function startRace(spec, difficulty) {
+function startRace(spec, difficulty, grid = null) {
   ensureWorld();
   sound.unlock();
   if (race) race.dispose();
   lastSetup = { spec, difficulty };
+  const mp = grid && net && net.connected ? net : null;
   race = new Race({
+    grid,
+    net: mp,
     scene: world,
     camera,
     track,
@@ -139,6 +143,7 @@ function startRace(spec, difficulty) {
     input,
     voice,
   });
+  if (mp) mp.race = race;
   race.onFinished = (rows) => {
     if (race) {
       race.dispose();
@@ -146,14 +151,165 @@ function startRace(spec, difficulty) {
     }
     hud.hide();
     mode = 'menu';
-    menus.showResults(rows, difficulty);
+    menus.showResults(rows, difficulty, !!mp);
+    if (mp) friendResults();
   };
+  document.getElementById('p-restart').classList.toggle('hidden', !!mp);
   sound.unlock();
   voice.unlock();
   document.getElementById('touch').classList.toggle('hidden', !input.isTouch);
   mode = 'race';
   paused = false;
 }
+
+// ---------- Race a friend ----------
+let net = null;
+let friendSpec = null;
+const $id = (id) => document.getElementById(id);
+const fStatus = (t) => { $id('f-status').textContent = t; };
+
+function resetFriendScreen() {
+  $id('f-pick').classList.remove('hidden');
+  $id('f-code').classList.add('hidden');
+  $id('f-start').classList.add('hidden');
+  $id('f-host').disabled = false;
+  $id('f-join').disabled = false;
+}
+
+function leaveFriend() {
+  if (net) net.close();
+  net = null;
+  friendSpec = null;
+  menus.onAgain = null;
+  $id('r-again').disabled = false;
+  $id('r-again').textContent = 'Race again';
+}
+
+function newNet() {
+  if (net) net.close();
+  net = new Net({
+    onMessage: (m) => friendMessage(m),
+    onClose: () => friendLost(),
+  });
+  return net;
+}
+
+function friendMessage(m) {
+  if (m.t === 'connected') fStatus('Connecting...');
+  else if (m.t === 'hello' && net.role === 'host') {
+    friendSpec = m.spec;
+    fStatus(`${m.spec.driver.name} joined! Start when you're both ready.`);
+    $id('f-start').classList.remove('hidden');
+    net.send({ t: 'welcome', name: menus.spec().driver.name });
+  } else if (m.t === 'welcome') {
+    fStatus(`Connected to ${m.name}! Waiting for them to start the race...`);
+  } else if (m.t === 'full') {
+    fStatus('That race already has two players.');
+  } else if (m.t === 'start' && net.role === 'guest') {
+    menus.hideAll();
+    startRace(menus.spec(), m.difficulty, m.grid);
+  }
+}
+
+function friendLost() {
+  const wasHost = net && net.role === 'host';
+  if (race && race.net) {
+    if (wasHost) {
+      for (const k of race.karts) if (k.isRemote) k.isRemote = false;
+      race.net = null;
+      race.role = 'solo';
+      hud.feed('Your friend left. A computer racer took their kart.');
+    } else {
+      quitToMenu();
+      menus.show('friend');
+      resetFriendScreen();
+      fStatus('Lost the connection to the host.');
+    }
+  } else {
+    resetFriendScreen();
+    fStatus(wasHost ? 'Your friend left.' : 'Lost the connection to the host.');
+    if (menus.current === 'results') { $id('r-again').disabled = true; $id('r-again').textContent = 'Friend left'; }
+  }
+  net = null;
+  friendSpec = null;
+}
+
+function startFriendRace() {
+  if (!net || !net.connected || !friendSpec) return;
+  const hostSpec = menus.spec();
+  const ai = pickOpponents(hostSpec).filter((o) => o.driver.id !== friendSpec.driver.id).slice(0, 6);
+  const guest = JSON.parse(JSON.stringify(friendSpec));
+  if (guest.driver.name === hostSpec.driver.name) guest.driver.name += ' 2';
+  const difficulty = menus.choice.difficulty;
+  const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
+  const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
+  net.send({ t: 'start', grid: guestGrid, difficulty });
+  menus.hideAll();
+  startRace(hostSpec, difficulty, hostGrid);
+}
+
+function friendResults() {
+  const again = $id('r-again');
+  if (!net || !net.connected) { again.disabled = true; again.textContent = 'Friend left'; return; }
+  if (net.role === 'host') {
+    again.disabled = false;
+    again.textContent = 'Race again';
+    menus.onAgain = () => startFriendRace();
+  } else {
+    again.disabled = true;
+    again.textContent = 'Waiting for host...';
+  }
+}
+
+$id('to-friend').addEventListener('click', () => {
+  menus.show('friend');
+  if (!net) { resetFriendScreen(); fStatus(''); }
+});
+$id('f-host').addEventListener('click', async () => {
+  $id('f-host').disabled = true;
+  $id('f-join').disabled = true;
+  fStatus('Getting a code...');
+  const n = newNet();
+  try {
+    const code = await n.host();
+    if (net !== n) return;
+    $id('f-pick').classList.add('hidden');
+    $id('f-code').textContent = code;
+    $id('f-code').classList.remove('hidden');
+    fStatus('Tell your friend this code. Waiting for them to join...');
+  } catch (e) {
+    fStatus(e.message);
+    resetFriendScreen();
+    net = null;
+  }
+});
+$id('f-join').addEventListener('click', async () => {
+  const code = $id('f-input').value.trim().toUpperCase();
+  if (code.length !== 4) { fStatus('Type the 4-letter code from the host.'); return; }
+  $id('f-host').disabled = true;
+  $id('f-join').disabled = true;
+  fStatus('Joining...');
+  const n = newNet();
+  try {
+    await n.join(code);
+    if (net !== n) return;
+    $id('f-pick').classList.add('hidden');
+    n.send({ t: 'hello', spec: menus.spec() });
+    fStatus('Connected! Saying hi...');
+  } catch (e) {
+    fStatus(e.message);
+    resetFriendScreen();
+    net = null;
+  }
+});
+$id('f-start').addEventListener('click', () => startFriendRace());
+$id('f-back').addEventListener('click', () => {
+  leaveFriend();
+  resetFriendScreen();
+  fStatus('');
+  menus.show('title');
+});
+document.querySelectorAll('#screen-results [data-go]').forEach((b) => b.addEventListener('click', () => leaveFriend()));
 
 function quitToMenu() {
   if (race) race.dispose();
@@ -182,7 +338,9 @@ document.getElementById('p-restart').addEventListener('click', () => {
 });
 document.getElementById('p-quit').addEventListener('click', () => {
   document.getElementById('screen-pause').classList.remove('active');
+  const wasFriend = race && race.net;
   quitToMenu();
+  if (wasFriend) leaveFriend();
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && mode === 'race') setPaused(true);
@@ -218,8 +376,9 @@ function frame() {
   gt += dt;
   if (mode === 'race' && race) {
     if (input.consumePause()) setPaused(!paused);
-    if (!paused) {
-      track.update(dt, gt);
+    // A two-player race keeps running while the pause menu is up.
+    if (!paused || race.net) {
+      track.update(dt, race.time);
       race.update(dt);
     }
     renderer.render(world, camera);
@@ -245,4 +404,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 // Debug hook for automated checks.
-window.__kobs = { get race() { return race; }, startRace, menus, renderer };
+window.__kobs = { get race() { return race; }, get net() { return net; }, startRace, menus, renderer };

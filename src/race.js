@@ -2,11 +2,11 @@
 // the Liberty Bell start, laps, Stadium Court and the finish.
 import * as THREE from 'three';
 import { ROAD_HALF, WALL } from './track.js';
-import { Jumpers } from './jumpers.js';
-import { buildKart, buildPigeonFlock, mat, waveFlag } from './models.js';
+import { Jumpers, makeJumperMesh } from './jumpers.js';
+import { buildKart, buildPigeonFlock, buildSnowball, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
 import { customVoice } from './audio.js';
-import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS } from './data.js';
+import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA } from './data.js';
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -62,8 +62,12 @@ class Kart {
 }
 
 export class Race {
-  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input, voice }) {
+  constructor({ scene, camera, track, playerSpec, opponents, difficulty, settings, hud, sound, input, voice, grid, net }) {
     this.voice = voice;
+    this.net = net || null;
+    this.role = net ? net.role : 'solo';
+    this.nextEnt = 1;
+    this.finishAt = null;
     this.scene = scene;
     this.camera = camera;
     this.track = track;
@@ -91,11 +95,14 @@ export class Race {
     this.camLook = new THREE.Vector3();
 
     this.karts = [];
-    const all = [{ spec: playerSpec, player: true }, ...opponents.map((o) => ({ spec: o, player: false }))];
     // Player starts at the back of the grid, like an underdog should.
-    const order = [...all.slice(1), all[0]];
+    const order = grid || [...opponents.map((o) => ({ spec: o, role: 'ai' })), { spec: playerSpec, role: 'local' }];
     order.forEach((entry, i) => {
-      const k = new Kart(entry.spec, entry.player);
+      const k = new Kart(entry.spec, entry.role === 'local');
+      k.index = i;
+      k.isRemote = entry.role === 'remote';
+      k.isMirror = entry.role === 'mirror';
+      k.isHuman = entry.human || entry.role === 'local' || entry.role === 'remote';
       const row = Math.floor(i / 2);
       const col = i % 2 ? 1 : -1;
       const s = track.length - 8 - row * 7;
@@ -116,6 +123,8 @@ export class Race {
   }
 
   dispose() {
+    this.disposed = true;
+    if (this.net) this.net.clearMirror(this.scene);
     for (const k of this.karts) this.scene.remove(k.mesh);
     for (const p of this.projectiles) this.scene.remove(p.mesh);
     for (const t of this.traps) this.scene.remove(t.mesh);
@@ -126,7 +135,34 @@ export class Race {
     this.voice?.stop();
   }
 
-  radio([who, line]) {
+  addLid(k) {
+    if (k.lid) return;
+    k.lid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), mat('#a8adb3'));
+    k.lid.rotation.x = Math.PI / 2.6;
+    k.lid.position.set(0, 0.55, -1.45);
+    k.mesh.add(k.lid);
+  }
+
+  // Your item got somebody (in a two-player race, told to us by the host).
+  cheer(name, line) {
+    this.popup(pick(LINGO.hit), '#7dff7d');
+    this.hud.feed(`${name}: “${line}”`);
+  }
+
+  // Send a moment to the other phone (no-op when racing solo).
+  event(e) {
+    if (this.role === 'host') this.net.send({ t: 'fx', ...e });
+  }
+
+  puff(pos, kind) {
+    const colors = kind === 'zombie' ? ['#cfd8c8', '#8fc26a'] : kind === 'santa' ? ['#ffffff', '#d42a2a'] : ['#ff3fa4', '#ffd23f', '#3fd0ff'];
+    colors.forEach((c) => this.particles.emit(pos.x, pos.y + 1, pos.z, 22, { color: c, speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2 }));
+    this.sound.poof?.();
+    this.event({ fx: 'puff', x: pos.x, y: pos.y, z: pos.z, kind });
+  }
+
+  radio([who, line], broadcast = false) {
+    if (broadcast) this.event({ fx: 'radio', who, line });
     this.hud.radio(who, line);
     if (/air horn/i.test(line)) this.sound.horn();
     else this.voice?.say(line, who, 2);
@@ -157,6 +193,11 @@ export class Race {
     else this.raceTime += dt;
 
     for (const k of this.karts) {
+      if (k.isMirror || k.isRemote) {
+        this.net.driveKart(k, dt);
+        if (k.isRemote) this.pickups(k, 'items');
+        continue;
+      }
       let ctrl;
       if (this.state === 'countdown') ctrl = { steer: 0, gas: false, brake: false, drift: false, item: false };
       else if (k.isPlayer && !k.finished && !this.autopilot) ctrl = this.assist(k, playerInput);
@@ -164,16 +205,32 @@ export class Race {
       this.updateKart(k, ctrl, dt);
     }
     this.collideKarts();
-    this.updateProjectiles(dt);
-    this.updateTraps(dt);
-    this.updateFlocks(dt);
-    this.jumpers.update(dt);
+    if (this.role === 'guest') {
+      this.net.mirrorWorld(dt);
+    } else {
+      this.updateProjectiles(dt);
+      this.updateTraps(dt);
+      this.updateFlocks(dt);
+      this.jumpers.update(dt);
+    }
     this.particles.update(dt);
     this.rank();
     this.updateBetsy(dt);
     this.updateCamera(dt);
     this.placeKarts();
     this.hud.updateRace(this);
+    if (this.net) this.net.tick(this, dt);
+    if (this.finishAt != null && this.time >= this.finishAt && this.onFinished) {
+      const waiting = this.role === 'host' && this.karts.some((k) => k.isRemote && !k.finished) && !this.santaWinner;
+      if (!waiting) {
+        const cb = this.onFinished;
+        this.onFinished = null;
+        cb(this.results());
+      } else if (!this.waitNote) {
+        this.waitNote = true;
+        this.hud.feed('Waiting for your friend to finish...');
+      }
+    }
     const p = this.player;
     this.sound.setEngine(clamp(Math.abs(p.speed) / 30, 0, 1.3), p.boostT > 0);
   }
@@ -214,7 +271,7 @@ export class Race {
           this.sound.bell(true);
           this.popup('Stalled! Too early, jawn.', '#ff6060', 'announcer');
         }
-      } else if (Math.random() < this.diff.aiItemSkill * 0.6) {
+      } else if (!k.isMirror && !k.isRemote && Math.random() < this.diff.aiItemSkill * 0.6) {
         this.boost(k, 1.0);
       }
     }
@@ -235,6 +292,8 @@ export class Race {
 
   // ---------- Kart physics ----------
   boost(k, t) {
+    if (k.isRemote) { this.net.send({ t: 'boost', d: t }); return; }
+    if (k.isMirror) return;
     k.boostT = Math.max(k.boostT, t);
     k.speed = Math.max(k.speed, k.top + 4);
     if (k.isPlayer) this.sound.boost();
@@ -259,7 +318,11 @@ export class Race {
         if (k.isPlayer) this.sound.pickup();
       }
     }
-    if (c.item && k.item && k.rollT <= 0 && !k.finished) this.useItem(k);
+    if (c.item && k.item && k.rollT <= 0 && !k.finished) {
+      if (this.role === 'guest') {
+        if (!(k.itemLockT > this.time)) { this.net.send({ t: 'use' }); k.itemLockT = this.time + 0.4; k.item = null; }
+      } else this.useItem(k);
+    }
 
     let top = (k.top + k.tokens * 0.3) * k.aiTopMul;
     if (k.boostT > 0) {
@@ -426,7 +489,7 @@ export class Race {
     }
 
     this.collideObstacles(k);
-    this.pickups(k);
+    this.pickups(k, this.role === 'guest' ? 'local' : 'all');
     this.laps(k);
   }
 
@@ -465,6 +528,10 @@ export class Race {
         const a = ks[i];
         const b = ks[j];
         if (a.courtT > 0 || b.courtT > 0 || Math.abs(a.y - b.y) > 2) continue;
+        // Karts driven by the other phone only push; they never get pushed here.
+        const aNet = a.isMirror || a.isRemote;
+        const bNet = b.isMirror || b.isRemote;
+        if (aNet && bNet) continue;
         const dx = b.x - a.x;
         const dz = b.z - a.z;
         const d2 = dx * dx + dz * dz;
@@ -474,10 +541,12 @@ export class Race {
           const tot = a.mass + b.mass;
           const nx = dx / d;
           const nz = dz / d;
-          a.x -= nx * over * (b.mass / tot);
-          a.z -= nz * over * (b.mass / tot);
-          b.x += nx * over * (a.mass / tot);
-          b.z += nz * over * (a.mass / tot);
+          const pa = aNet ? 0 : bNet ? 1 : b.mass / tot;
+          const pb = bNet ? 0 : aNet ? 1 : a.mass / tot;
+          a.x -= nx * over * pa;
+          a.z -= nz * over * pa;
+          b.x += nx * over * pb;
+          b.z += nz * over * pb;
           if ((a.isPlayer || b.isPlayer) && a.hitCooldown <= 0) {
             this.sound.blip(160, 0.08, 'triangle', 0.15);
             a.hitCooldown = 0.3;
@@ -487,7 +556,14 @@ export class Race {
     }
   }
 
-  pickups(k) {
+  pickups(k, mode = 'all') {
+    const tr = this.track;
+    if (mode !== 'local') this.collectItems(k);
+    if (mode === 'items') return;
+    this.padsAndWash(k);
+  }
+
+  collectItems(k) {
     const tr = this.track;
     for (const sl of tr.itemSlots) {
       if (sl.cooldown > 0) continue;
@@ -498,6 +574,12 @@ export class Race {
         if (!k.item) {
           const bucket = k.place <= 2 ? 'front' : k.place >= 6 ? 'back' : 'middle';
           k.item = weightedPick(ITEM_ODDS[bucket]);
+          // The Snowball: very rare, humans only, once per race.
+          if (k.isHuman && !k.hadSnowball && this.state === 'racing' && Math.random() < (this.santaOdds ?? 0.007)) {
+            k.item = 'snowball';
+            k.hadSnowball = true;
+            this.radio(pick(SANTA.got), true);
+          }
           k.rollT = 1.0;
           k.aiItemT = 0.8 + Math.random() * 2.5;
           if (k.isPlayer) this.sound.blip(500, 0.05);
@@ -513,6 +595,10 @@ export class Race {
         if (k.isPlayer) this.sound.token();
       }
     }
+  }
+
+  padsAndWash(k) {
+    const tr = this.track;
     const grounded = k.y < 0.3;
     if (grounded) {
       for (const pd of tr.boostPads) {
@@ -556,6 +642,7 @@ export class Race {
   }
 
   finish(k) {
+    if (this.santaWinner) return;
     k.finished = true;
     k.finishTime = this.raceTime;
     this.finishOrder.push(k);
@@ -576,7 +663,7 @@ export class Race {
       }
       this.state = 'finished';
       this.hud.countdown(place === 1 ? 'YOU WIN!' : `${ordinal(place)} PLACE`);
-      setTimeout(() => this.onFinished && this.onFinished(this.results()), 3200);
+      this.finishAt = this.time + 3.2;
     }
   }
 
@@ -588,7 +675,7 @@ export class Race {
         const remain = (LAPS + 1 - k.lap) * this.track.length - k.s;
         time = this.raceTime + Math.max(0, remain) / avg;
       }
-      return { name: k.name, isPlayer: k.isPlayer, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
+      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
     });
     rows.sort((a, b) => {
       if (a.done && b.done) return a.time - b.time;
@@ -600,6 +687,11 @@ export class Race {
   }
 
   rank() {
+    if (this.role !== 'guest') this.computePlaces();
+    this.rankPopups();
+  }
+
+  computePlaces() {
     const sorted = [...this.karts].sort((a, b) => {
       if (a.finished && b.finished) return a.finishTime - b.finishTime;
       if (a.finished) return -1;
@@ -607,6 +699,9 @@ export class Race {
       return b.progress - a.progress;
     });
     sorted.forEach((k, i) => { k.place = i + 1; });
+  }
+
+  rankPopups() {
     const p = this.player;
     if (this.state === 'racing' && this.raceTime > 6 && p.place > this.lastPlace && this.popupCooldown <= 0 && Math.random() < 0.5) {
       this.popup(pick(LINGO.passed), '#ffffff');
@@ -648,6 +743,45 @@ export class Race {
         this.radioCooldown = 10;
       }
     }
+  }
+
+  // Hit Santa with the Snowball and the race is over. Philly history.
+  santaWin(k) {
+    if (this.state !== 'racing' || this.santaWinner) return;
+    this.santaWinner = k;
+    if (this.role === 'host') this.net.send({ t: 'santa', idx: k.index });
+    const santa = this.jumpers.santa;
+    if (santa) {
+      this.puff(santa.mesh.position, 'santa');
+      this.scene.remove(santa.mesh);
+      this.jumpers.list.splice(this.jumpers.list.indexOf(santa), 1);
+    }
+    for (const o of this.karts) {
+      if (o.finished) continue;
+      if (o === k) {
+        o.finished = true;
+        o.finishTime = this.raceTime;
+        this.finishOrder.unshift(o);
+      }
+    }
+    // Everyone else is ranked by how far they got.
+    this.state = 'finished';
+    this.betsyEnergy = 1;
+    this.speak('Ho ho... OW! Ho ho ho!', 'santa', 3);
+    this.sound.bell();
+    setTimeout(() => this.sound.bell(), 450);
+    const me = this.player;
+    if (k === me) {
+      this.radio(pick(SANTA.win));
+      this.hud.countdown('YOU HIT SANTA! YOU WIN!');
+    } else {
+      this.radio(pick(SANTA.lose));
+      this.hud.countdown(`${k.name} HIT SANTA!`);
+    }
+    for (let n = 0; n < 10; n++) {
+      this.particles.emit(k.x, 4, k.z, 20, { color: pick(['#ffffff', '#d42a2a', '#2a8a3a', '#ffd700']), speed: 10, up: 6, life: 1.6, gravity: 6, spread: 8 });
+    }
+    this.finishAt = this.time + 4.5;
   }
 
   startTrick(k, steer, brake) {
@@ -800,18 +934,13 @@ export class Race {
         break;
       case 'lid': {
         k.shieldT = 14;
-        if (!k.lid) {
-          k.lid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), mat('#a8adb3'));
-          k.lid.rotation.x = Math.PI / 2.6;
-          k.lid.position.set(0, 0.55, -1.45);
-          k.mesh.add(k.lid);
-        }
+        this.addLid(k);
         break;
       }
       case 'pretzel': {
-        const m = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.2, 8, 16), mat('#a8642a'));
+        const m = makeEntityMesh('p:pretzel');
         this.scene.add(m);
-        this.projectiles.push({ type, owner: k, mesh: m, s: k.s + 2, lat: k.lat, v: Math.max(k.speed, 10) + 24, t: 0 });
+        this.projectiles.push({ id: this.nextEnt++, type, owner: k, mesh: m, s: k.s + 2, lat: k.lat, v: Math.max(k.speed, 10) + 24, t: 0 });
         break;
       }
       case 'balloon':
@@ -831,12 +960,20 @@ export class Race {
         let target = this.karts.find((o) => o.place === k.place - 1);
         if (!target) target = this.karts.find((o) => o.place === k.place + 1);
         if (target) {
-          const m = buildPigeonFlock();
+          const m = makeEntityMesh('f');
           m.position.set(k.x, k.y + 2, k.z);
           this.scene.add(m);
-          this.flocks.push({ owner: k, target, mesh: m, t: 0, landed: false });
+          this.flocks.push({ id: this.nextEnt++, owner: k, target, mesh: m, t: 0, landed: false });
           if (k.isPlayer) this.popup(`Pigeons on ${target.name}!`, '#cccccc', 'announcer');
         }
+        break;
+      }
+      case 'snowball': {
+        const m = makeEntityMesh('p:snowball');
+        this.scene.add(m);
+        const v = Math.max(k.speed, 0) + 42;
+        this.projectiles.push({ id: this.nextEnt++, type, owner: k, mesh: m, x: k.x, y: k.y + 1.6, z: k.z, vx: Math.sin(k.heading) * v, vz: Math.cos(k.heading) * v, vy: 3, t: 0 });
+        if (k.isPlayer) this.popup('Let it fly!', '#e8f8ff');
         break;
       }
       default:
@@ -847,33 +984,18 @@ export class Race {
   }
 
   lob(k, s, lat, type, radius, spin) {
-    const m = type === 'balloon'
-      ? new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), mat('#4fb3ff'))
-      : new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8), mat('#2b2b2b'));
+    const m = makeEntityMesh('p:' + type);
     this.scene.add(m);
     const to = this.track.point(s, clamp(lat, -WALL + 2, WALL - 2));
-    this.projectiles.push({ type, owner: k, mesh: m, fromX: k.x, fromZ: k.z, fromY: k.y + 1.5, toX: to.x, toZ: to.z, t: 0, dur: 0.85, radius, spin, lob: true });
+    this.projectiles.push({ id: this.nextEnt++, type, owner: k, mesh: m, fromX: k.x, fromZ: k.z, fromY: k.y + 1.5, toX: to.x, toZ: to.z, t: 0, dur: 0.85, radius, spin, lob: true });
   }
 
   dropTrap(k, type) {
     const p = this.track.point(k.s - 4, k.lat);
-    let m;
-    if (type === 'pothole') {
-      m = new THREE.Group();
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 14), new THREE.MeshBasicMaterial({ color: '#141414' }));
-      hole.rotation.x = -Math.PI / 2;
-      m.add(hole);
-      const rim = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.0, 14), mat('#5a5a5a'));
-      rim.rotation.x = -Math.PI / 2;
-      rim.position.y = 0.01;
-      m.add(rim);
-    } else {
-      m = new THREE.Mesh(new THREE.CircleGeometry(2.0, 16), new THREE.MeshLambertMaterial({ color: '#f2c230' }));
-      m.rotation.x = -Math.PI / 2;
-    }
+    const m = makeEntityMesh('t:' + type);
     m.position.set(p.x, this.track.ground(k.s - 4) + 0.06, p.z);
     this.scene.add(m);
-    this.traps.push({ type, mesh: m, x: p.x, z: p.z, owner: k, life: type === 'pothole' ? 40 : 25, armed: 0.4 });
+    this.traps.push({ id: this.nextEnt++, type, mesh: m, x: p.x, z: p.z, owner: k, life: type === 'pothole' ? 40 : 25, armed: 0.4 });
     if (this.traps.length > 14) {
       const old = this.traps.shift();
       this.scene.remove(old.mesh);
@@ -882,6 +1004,15 @@ export class Race {
 
   hit(target, by, kind, dur, cause) {
     if (target.courtT > 0 || target.invulnT > 0 || target.finished) return false;
+    if (target.isRemote && !(target.shieldT > 0)) {
+      target.invulnT = (dur || 2.8) + 0.4;
+      this.net.send({ t: 'hit', kind, dur, cause, by: by ? by.index : -1 });
+      if (by && by.isPlayer) {
+        this.popup(pick(LINGO.hit), '#7dff7d');
+        this.hud.feed(`${target.name}: “${pick(WIPEOUT_BY[cause] || LINGO.wipeout)}”`);
+      }
+      return true;
+    }
     if (target.shieldT > 0) {
       target.shieldT = 0;
       if (target.lid) { target.mesh.remove(target.lid); target.lid = null; }
@@ -908,7 +1039,11 @@ export class Race {
         this.hud.feed(`${by.name}: “${line}”`);
         setTimeout(() => this.speak(line, by.spec.driver, 1), 1400);
       }
-    } else if (by && by.isPlayer) {
+    } else if (by && (by.isPlayer || by.isRemote)) {
+      if (by.isRemote) {
+        this.net.send({ t: 'gotem', name: target.name, line: pick(WIPEOUT_BY[cause] || LINGO.wipeout) });
+        return true;
+      }
       this.popup(pick(LINGO.hit), '#7dff7d');
       const line = pick(WIPEOUT_BY[cause] || LINGO.wipeout);
       this.hud.feed(`${target.name}: “${line}”`);
@@ -934,10 +1069,44 @@ export class Race {
           done = true;
           const isB = pr.type === 'balloon';
           this.particles.emit(x, 0.5, z, isB ? 50 : 14, { color: isB ? '#7fd6ff' : '#dddddd', speed: isB ? 12 : 6, up: isB ? 5 : 3, life: 0.7, spread: isB ? 3 : 1 });
-          if (isB) this.sound.splash();
+          if (isB) { this.sound.splash(); this.event({ fx: 'splash', x, z }); }
           for (const k of this.karts) {
             if (k === pr.owner) continue;
             if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin, pr.type);
+          }
+        }
+      } else if (pr.type === 'snowball') {
+        // Flies straight, curving a little toward Santa if he's out there.
+        const santa = this.jumpers.santa;
+        if (santa) {
+          const sp = santa.mesh.position;
+          const dx = sp.x - pr.x, dz = sp.z - pr.z;
+          const d = Math.hypot(dx, dz);
+          const v = Math.hypot(pr.vx, pr.vz);
+          if (d < 70 && (dx * pr.vx + dz * pr.vz) / (d * v) > 0.75) {
+            pr.vx += ((dx / d) * v - pr.vx) * Math.min(1, dt * 5);
+            pr.vz += ((dz / d) * v - pr.vz) * Math.min(1, dt * 5);
+          }
+          if (d < 2.4 && Math.abs(pr.y - (sp.y + 1.5)) < 2.5) {
+            done = true;
+            this.santaWin(pr.owner);
+          }
+        }
+        pr.vy -= 6 * dt;
+        pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
+        pr.mesh.position.set(pr.x, pr.y, pr.z);
+        if (pr.t > 1.6 || pr.y < 0) {
+          done = true;
+          this.particles.emit(pr.x, Math.max(pr.y, 0.3), pr.z, 20, { color: '#ffffff', speed: 5, up: 3, life: 0.6 });
+        }
+        if (!done) {
+          for (const k of this.karts) {
+            if (k === pr.owner) continue;
+            if ((k.x - pr.x) ** 2 + (k.z - pr.z) ** 2 < 2 * 2 && Math.abs(k.y + 0.8 - pr.y) < 2) {
+              this.hit(k, pr.owner, 'spin', 1.0, 'snowball');
+              done = true;
+              break;
+            }
           }
         }
       } else if (pr.type === 'pretzel') {
@@ -1011,10 +1180,7 @@ export class Race {
       } else {
         m.position.copy(goal);
       }
-      m.children.forEach((p) => {
-        p.position.y = Math.sin(this.time * 9 + p.userData.phase) * 0.4 + 0.5;
-        p.children.forEach((w) => { if (w.userData.side) w.rotation.z = Math.sin(this.time * 30 + p.userData.phase) * 0.8 * w.userData.side; });
-      });
+      animateFlock(m, this.time);
       if (f.landed && f.t > 2.8) {
         this.scene.remove(m);
         this.flocks.splice(i, 1);
@@ -1101,4 +1267,41 @@ export function ordinal(n) {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+// One place that builds the meshes for items in flight, traps, flocks and jump-outs,
+// so the second phone in a two-player race can draw the same things.
+export function makeEntityMesh(kind) {
+  if (kind.startsWith('j:')) return makeJumperMesh(kind.slice(2));
+  switch (kind) {
+    case 'p:pretzel': return new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.2, 8, 16), mat('#a8642a'));
+    case 'p:balloon': return new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), mat('#4fb3ff'));
+    case 'p:battery': return new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8), mat('#2b2b2b'));
+    case 'p:snowball': return buildSnowball();
+    case 't:pothole': {
+      const m = new THREE.Group();
+      const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 14), new THREE.MeshBasicMaterial({ color: '#141414' }));
+      hole.rotation.x = -Math.PI / 2;
+      m.add(hole);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.0, 14), mat('#5a5a5a'));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.01;
+      m.add(rim);
+      return m;
+    }
+    case 't:mustard': {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(2.0, 16), new THREE.MeshLambertMaterial({ color: '#f2c230' }));
+      m.rotation.x = -Math.PI / 2;
+      return m;
+    }
+    case 'f': return buildPigeonFlock();
+    default: return new THREE.Group();
+  }
+}
+
+export function animateFlock(m, time) {
+  m.children.forEach((p) => {
+    p.position.y = Math.sin(time * 9 + p.userData.phase) * 0.4 + 0.5;
+    p.children.forEach((w) => { if (w.userData.side) w.rotation.z = Math.sin(time * 30 + p.userData.phase) * 0.8 * w.userData.side; });
+  });
 }

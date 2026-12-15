@@ -19,6 +19,16 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 
 Everything is drawn with simple shapes in code and every sound is synthesized, so there are no art or audio files.
 
+## Race a friend
+
+Two phones can race each other (plus 6 computer racers). One player taps **Race a friend → Host a race** and reads out the 4-letter code; the other taps **Race a friend**, types the code and taps **Join**.
+
+The host's phone runs the race and sends snapshots 20 times a second; the friend's phone drives its own kart and sends its position back. Phones talk directly over WebRTC. The free public PeerJS server only helps them find each other by code. Wi-Fi is most reliable; some strict cell networks can block direct connections. For local testing, run a PeerJS server and open the game with `?peer=127.0.0.1:9000`.
+
+## The Snowball
+
+Very rarely (humans only, once per race) an item box gives you **The Snowball**. While you hold it, Santa jogs across Broad Street. Hit him with it and you win the race on the spot.
+
 ## Controls
 
 | Action | Keyboard | Phone |
@@ -53,7 +63,9 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |
 | `src/ui.js` | Menus, racer creator, HUD |
-| `src/main.js` | Startup, render loop, menu backdrop |
+| `src/main.js` | Startup, render loop, menu backdrop, race-a-friend screens |
+| `src/net.js` | Two-player connection and race syncing |
+| `src/jumpers.js` | Zombies, Mummers strutters and Santa |
 | `public/sw.js` | Offline cache for home-screen play |
 
 ## Originality

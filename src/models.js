@@ -689,3 +689,74 @@ export function buildMummer() {
   g.userData = { legs, arms, body, head, fan, kind: 'mummer' };
   return g;
 }
+
+// A jolly guy in a red suit, out for a jog. Purely generic holiday Santa.
+export function buildSanta() {
+  const g = new THREE.Group();
+  const red = '#d42a2a';
+  const legs = [];
+  [-1, 1].forEach((s) => {
+    const hip = new THREE.Group();
+    hip.position.set(s * 0.2, 0.8, 0);
+    hip.add(rbox(0.24, 0.6, 0.26, red, 0, -0.3, 0));
+    hip.add(rbox(0.28, 0.3, 0.4, '#151515', 0, -0.68, 0.05));
+    g.add(hip);
+    legs.push(hip);
+  });
+  const body = new THREE.Group();
+  body.position.y = 0.8;
+  g.add(body);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 18), kmat(red));
+  belly.scale.set(1, 1.05, 0.9);
+  belly.position.y = 0.45;
+  body.add(belly);
+  body.add(rbox(1.0, 0.16, 0.95, '#151515', 0, 0.3, 0)); // belt
+  body.add(rbox(0.22, 0.2, 0.05, '#ffd23f', 0, 0.3, 0.5)); // buckle
+  body.add(rbox(0.16, 0.7, 0.05, '#ffffff', 0, 0.55, 0.49)); // fur trim
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 16), kmat('#f2c9a0'));
+  head.position.y = 1.2;
+  body.add(head);
+  const beard = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), kmat('#ffffff'));
+  beard.scale.set(1.05, 1.1, 0.7);
+  beard.position.set(0, -0.15, 0.1);
+  head.add(beard);
+  head.add(rbox(0.3, 0.08, 0.06, '#ffffff', 0, 0.02, 0.27)); // mustache
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), kmat('#e88a7a'));
+  nose.position.set(0, 0.08, 0.3);
+  head.add(nose);
+  [-1, 1].forEach((s) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), kmat('#111111'));
+    eye.position.set(s * 0.1, 0.15, 0.26);
+    head.add(eye);
+  });
+  const brim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.07, 8, 20), kmat('#ffffff'));
+  brim.rotation.x = Math.PI / 2;
+  brim.position.y = 0.2;
+  head.add(brim);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.6, 16), kmat(red));
+  hat.position.set(0, 0.48, -0.08);
+  hat.rotation.x = -0.4;
+  head.add(hat);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat('#ffffff'));
+  pom.position.set(0, 0.74, -0.22);
+  head.add(pom);
+  const arms = [];
+  [-1, 1].forEach((s) => {
+    const sh = new THREE.Group();
+    sh.position.set(s * 0.55, 0.75, 0);
+    sh.add(rbox(0.2, 0.6, 0.2, red, 0, -0.28, 0));
+    const mitt = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), kmat('#151515'));
+    mitt.position.y = -0.62;
+    sh.add(mitt);
+    body.add(sh);
+    arms.push(sh);
+  });
+  g.scale.setScalar(1.2);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  g.userData = { legs, arms, body, head, kind: 'santa' };
+  return g;
+}
+
+export function buildSnowball() {
+  return new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), kmat('#f4fbff'));
+}

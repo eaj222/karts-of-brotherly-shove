@@ -27,6 +27,7 @@
       </div>
       <div class="menu">
         <button class="big" data-go="select">Race</button>
+        <button id="to-friend">Race a friend</button>
         <button data-go="creator">Create your racer</button>
         <button data-go="settings">Settings</button>
       </div>
@@ -93,6 +94,27 @@
           <button data-go="title">Back</button>
           <button id="c-delete" class="danger">Delete</button>
           <button class="big" id="c-save">Save racer</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Race a friend -->
+    <section id="screen-friend" class="screen panel-screen">
+      <div class="panel narrow">
+        <h2>Race a friend</h2>
+        <p class="note">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. You race with the driver and kart you picked last, plus 6 computer racers.</p>
+        <div id="f-pick" class="menu">
+          <button class="big" id="f-host">Host a race</button>
+          <div class="join-row">
+            <input id="f-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <button id="f-join">Join</button>
+          </div>
+        </div>
+        <div id="f-code" class="code hidden"></div>
+        <p id="f-status" class="note"></p>
+        <div class="row">
+          <button id="f-back">Back</button>
+          <button class="big hidden" id="f-start">Start race!</button>
         </div>
       </div>
     </section>

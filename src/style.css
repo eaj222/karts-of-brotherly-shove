@@ -102,6 +102,12 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; }
 td { padding: 6px; border-bottom: 1px solid #0002; }
 tr.me td { background: #f2c23055; font-weight: 800; }
 
+/* Race a friend */
+.join-row { display: flex; gap: 8px; justify-content: center; }
+#f-input { width: 7.5em; text-align: center; font-size: 22px; font-weight: 900; letter-spacing: 0.25em; text-transform: uppercase; }
+.code { text-align: center; font-size: 56px; font-weight: 900; letter-spacing: 0.3em; color: var(--gold); text-shadow: 3px 3px 0 var(--ink); margin: 6px 0; }
+tr.friend td { background: #3fd0ff44; font-weight: 800; }
+
 /* HUD */
 #hud { position: fixed; inset: 0; z-index: 5; pointer-events: none; font-weight: 900; text-shadow: 2px 2px 0 #000, -1px -1px 0 #000; }
 #hud-left { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); }

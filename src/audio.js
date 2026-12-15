@@ -166,6 +166,7 @@ const VOICE_STYLE = {
   'Dougie the Producer': { pitch: 1.0, rate: 1.0 },
   announcer: { pitch: 0.9, rate: 1.05 },
   judge: { pitch: 0.55, rate: 0.95 },
+  santa: { pitch: 0.5, rate: 0.85 },
 };
 const FEMALE = /female|samantha|karen|victoria|zira|susan|allison|ava|serena|moira|tessa|fiona|joanna|salli|kimberly|google us english$/i;
 const MALE = /male|daniel|alex|fred|david|mark|aaron|tom|rishi|arthur|guy/i;

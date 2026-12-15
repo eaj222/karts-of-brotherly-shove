@@ -203,7 +203,7 @@ export class Menus {
     document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => this.show(b.dataset.go)));
     $('#to-kart').addEventListener('click', () => this.show('kart'));
     $('#start-race').addEventListener('click', () => this.start());
-    $('#r-again').addEventListener('click', () => this.start());
+    $('#r-again').addEventListener('click', () => (this.onAgain ? this.onAgain() : this.start()));
     this.bindCreator();
     this.bindSettings();
   }
@@ -477,11 +477,11 @@ export class Menus {
     this.onStart(this.spec(), this.choice.difficulty);
   }
 
-  showResults(rows, difficulty) {
+  showResults(rows, difficulty, friendly = false) {
     const me = rows.findIndex((r) => r.isPlayer) + 1;
     $('#r-title').textContent = me === 1 ? 'You won! Ring the bell!' : `You finished ${ordinal(me)}`;
     const t = $('#r-table');
-    t.innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${fmt(r.time)}</td></tr>`).join('');
+    t.innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : r.isFriend ? 'friend' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${fmt(r.time)}</td></tr>`).join('');
     const mine = rows.find((r) => r.isPlayer);
     const prevBest = this.save.bestLapMs.broad;
     let msg = '';
@@ -492,7 +492,7 @@ export class Menus {
         msg = `New best lap: ${fmt(mine.best)}!`;
       } else msg = `Best lap this race: ${fmt(mine.best)}. Your record: ${fmt(prevBest / 1000)}.`;
     }
-    if (me <= 3) {
+    if (me <= 3 && !friendly) {
       const prev = this.save.trophies[difficulty];
       if (!prev || me < prev) {
         this.save.trophies[difficulty] = me;

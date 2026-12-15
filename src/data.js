@@ -74,6 +74,7 @@ export const ITEMS = {
   pothole: { name: 'Pothole', icon: '🕳️', uses: 1 },
   mustard: { name: 'Mustard Slick', icon: '🟡', uses: 1 },
   pigeons: { name: 'Pigeon Flock', icon: '🐦', uses: 1 },
+  snowball: { name: 'The Snowball', icon: '❄️', uses: 1 },
 };
 
 // Item odds by race position bucket (front, middle, back).
@@ -178,6 +179,7 @@ export const WIPEOUT_BY = {
   wall: ['Scraped the curb!', 'Kissed the curb, jawn!'],
   bell: ['Bonked the Liberty Bell!', 'Don\'t crack it worse!'],
   betsy: ['Sorry, Betsy!', 'Watch the flag lady!'],
+  snowball: ['Snowball to the face!', 'Who\'s throwin\' snowballs in this town?!'],
   trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],
 };
 
@@ -190,3 +192,23 @@ export const TRICKS = {
   spin: 'Three-Sixty',
 };
 export const TRICK_CHEERS = ['Wit it!', 'Jawn-tastic!', 'Clean, bul!', 'Philly special!', 'Hunos in the air!'];
+
+// The rarest item in the game. A nod to the day Philly fans pelted Santa with snowballs.
+export const SANTA = {
+  got: [
+    ['Big Sal', "Is that... a SNOWBALL? This city has history with Santa. Don't do it. ...Do it."],
+    ['Tina from Tacony', 'Somebody just pulled THE snowball. Santa, if you\'re listening, stay off Broad Street.'],
+  ],
+  appear: [
+    ['Tina from Tacony', "SANTA SIGHTING on Broad! Whoever's got that snowball, this is your moment!"],
+    ['Big Sal', "There he is! The big guy's joggin' across Broad! Let it fly!"],
+  ],
+  win: [
+    ['Big Sal', 'THEY HIT SANTA! Race over! Somebody give that kid a trophy and a lawyer!'],
+    ['Tina from Tacony', 'Direct hit on Santa! Just like the old days! That is an automatic WIN!'],
+  ],
+  lose: [
+    ['Big Sal', 'Somebody beaned Santa and the race is OVER. Only in Philly.'],
+  ],
+  santa: ['Ho ho ho!', 'Ho ho... hey!', 'You\'re on the list now, jawn!'],
+};
