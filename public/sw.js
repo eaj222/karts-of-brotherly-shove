@@ -1,5 +1,5 @@
 // Offline cache: keeps the game playable after the first visit.
-const CACHE = 'kobs-v16';
+const CACHE = 'kobs-v17';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest'])));

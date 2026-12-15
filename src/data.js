@@ -60,16 +60,53 @@ export const DRIVERS = [
     lines: ["You're double-parked.", 'Ticket for you, hon.', 'Meter just ran out!'],
   },
   {
+    id: 'kiki', name: 'Kiki Fishtown', weight: 'light', kart: 'icecart', wheels: 'pretzel',
+    skin: '#c68642', shirt: '#1fa3a3', pants: '#2b2b2b', hat: 'beanie', hair: '#ff7ab8', paint: '#ff7ab8',
+    bio: 'Fishtown muralist and barista. Paint on her overalls, coffee in the cupholder.',
+    lines: ['That\'s a vibe, jawn.', 'You just got muraled!', 'Fresh paint, don\'t touch!'],
+  },
+  {
+    id: 'tricorn', name: 'Professor Tricorn', weight: 'medium', kart: 'grill', wheels: 'whitewall',
+    skin: '#ffdbac', shirt: '#1b3a7a', pants: '#d8c9a0', hat: 'tricorn', hair: '#e8e8e8', paint: '#1b3a7a',
+    bio: 'Old City tour guide who has not broken character since 1987.',
+    lines: ['Huzzah, citizens!', 'Give me liberty or give me the lead!', 'Taxation without acceleration!'],
+  },
+  {
+    id: 'rowan', name: 'Rowan Rowe', weight: 'light', kart: 'hoagie', wheels: 'manhole',
+    skin: '#8d5524', shirt: '#2b8bff', pants: '#2b8bff', hat: 'cap', capColor: '#ffffff', hair: '#111111', paint: '#2b8bff',
+    bio: 'Schuylkill rower who is up at 5 AM and shouts strokes at everyone.',
+    lines: ['Power ten!', 'Catch, drive, finish!', 'Eyes in the boat, youse!'],
+  },
+  {
+    id: 'bree', name: 'Bree Down-the-Shore', weight: 'medium', kart: 'icecart', wheels: 'pretzel',
+    skin: '#f1c27d', shirt: '#d42a2a', pants: '#d42a2a', hat: 'visor', hair: '#f2d27a', paint: '#ffcc22',
+    bio: 'Lifeguard who counts the days until summer weekends at the shore.',
+    lines: ['Wooder\'s warm!', 'No running on the boardwalk!', 'Everything\'s better down the shore!'],
+  },
+  {
+    id: 'wisp', name: 'Warden Wisp', weight: 'heavy', kart: 'bus', wheels: 'manhole', special: 'ghost',
+    skin: '#eef3ff', shirt: '#eef3ff', pants: '#eef3ff', hat: 'none', hair: '#eef3ff', paint: '#5d6470',
+    bio: 'A friendly ghost from the old prison on Fairmount Avenue. He just wants to get out.',
+    lines: ['Boooo-ahd Street!', 'I just wanna get ouuut!', 'Rattle rattle, youse!'],
+  },
+  {
     id: 'kid', name: 'Kid Kensington', weight: 'medium', kart: 'ring', wheels: 'manhole', unlock: 'kid',
     skin: '#d8a27a', shirt: '#b5162b', pants: '#2b2b2b', hat: 'headband', hair: '#3a2416', paint: '#2b6cd1',
     bio: 'Scrappy underdog from a corner boxing gym. Trains on the museum steps. Fights harder the further back he is.',
     lines: ['One more round!', 'Kensington don\'t quit!', 'I been knocked down before, jawn!'],
+  },
+  {
+    id: 'jawn', name: 'The Jawn', weight: 'medium', kart: 'hoagie', wheels: 'gold', special: 'blob', unlock: 'jawn',
+    skin: '#6fd16b', shirt: '#6fd16b', pants: '#6fd16b', hat: 'none', hair: '#6fd16b', paint: '#ffd700',
+    bio: 'A fuzzy blob nobody can describe. Is it a jawn? It is the Jawn.',
+    lines: ['...jawn.', 'Jawn.', 'JAWN!'],
   },
 ];
 
 // Locked racers and karts, and how to earn them.
 export const UNLOCKS = {
   kid: { label: 'Kid Kensington and the Ring Rider kart', how: 'Run the museum steps and finish top 3 on Parkway Climb' },
+  jawn: { label: 'The Jawn', how: 'Win the gold in every cup on Whiz Wit' },
 };
 
 export const DIFFICULTIES = {

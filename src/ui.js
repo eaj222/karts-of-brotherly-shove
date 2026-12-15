@@ -771,6 +771,12 @@ export class Menus {
             if (CUP.id === 'cheesesteak') { this.save.cups = this.save.cups || {}; this.save.cups[difficulty] = rank; }
             cupMsg += ` New best Cup on ${DIFFICULTIES[difficulty].name}!`;
           }
+          // The Jawn: gold in every cup on Whiz Wit.
+          const allGold = CUP_ORDER.every((id) => (this.save.cupResults[id] || {}).whiz === 1);
+          if (allGold && !this.isUnlocked('jawn')) {
+            this.save.unlocked.push('earn:jawn');
+            cupMsg += ` ✨ UNLOCKED: ${UNLOCKS.jawn.label}! Nobody knows what it is. Pick it on the racer screen.`;
+          }
         }
       }
     }

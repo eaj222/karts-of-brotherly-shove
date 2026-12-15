@@ -13,7 +13,7 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 - **Liberty Bell start**: the bell rings three times. Hit the gas right on the third ring for a rocket start. Too early and you stall.
 - **Stadium Court**: fall in the pit or stay off the road too long and the judge gives you two seconds.
 - **Betsy Ross** waves a 13-star flag at the finish line.
-- **6 drivers**: Joey Flattop, Nonna Rosa, Big Dee, Strutter Sal, Pidge and Meter Marge, plus a racer creator for your own driver and kart.
+- **13 drivers**: Joey Flattop, Nonna Rosa, Big Dee, Strutter Sal, Pidge, Meter Marge, Kiki Fishtown, Professor Tricorn, Rowan Rowe, Bree Down-the-Shore and Warden Wisp, plus two unlockables (Kid Kensington and The Jawn) and a racer creator for your own driver and kart.
 - **4 karts** (Flattop Grill, Hoagie Roll, Water Ice Cart, Mini Bus), 2 wheel sets, custom paint and license plates.
 - **9 items**: Cheesesteak, Six-Foot Hoagie, Trash Can Lid, Pretzel Boomerang, Wooder Balloon, Battery Barrage, Pothole, Mustard Slick and Pigeon Flock.
 - **Jawn FM** radio crew calling the race, plus Philly lingo. Drivers and hosts say their lines out loud using the device's built-in voices (each driver has their own pitch and pace).
@@ -70,6 +70,12 @@ On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the 
 ## Kid Kensington (unlockable)
 
 An underdog boxer from a corner gym who trains on the museum steps. Unlock him, and his **Ring Rider** kart (a boxing ring on wheels), by running the museum steps and finishing top 3 on Parkway Climb. His **Comeback** ability gives him extra top speed whenever he's in the back half of the pack. Until you unlock him, he still shows up as a rival.
+
+## The Jawn (secret)
+
+A fuzzy green blob nobody can describe. Win the gold in all four cups on Whiz Wit to unlock it. Until then it never shows up, not even as a rival.
+
+Each race, Meter Marge (the rival) always races, and the rest of the field is a random mix of the other drivers.
 
 ## Play a friend
 

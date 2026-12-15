@@ -122,8 +122,13 @@ menus.applySettings();
 const COUSINS = ['Cousin Dom', 'Cousin Ange', 'Cousin Ritchie', 'Cousin Theresa'];
 
 function pickOpponents(playerSpec) {
-  const others = DRIVERS.filter((d) => d.id !== playerSpec.driver.id);
-  const field = others.map((d) => ({ driver: d, kart: d.kart, wheels: d.wheels, paint: d.paint }));
+  // Meter Marge (the rival) always races; the rest of the field is a random mix.
+  // The Jawn only shows up once it's unlocked.
+  const jawnOn = menus.isUnlocked('jawn');
+  const others = DRIVERS.filter((d) => d.id !== playerSpec.driver.id && (d.id !== 'jawn' || jawnOn));
+  const rival = others.filter((d) => d.id === 'marge');
+  const rest = others.filter((d) => d.id !== 'marge').sort(() => Math.random() - 0.5);
+  const field = [...rival, ...rest].slice(0, 7).map((d) => ({ driver: d, kart: d.kart, wheels: d.wheels, paint: d.paint }));
   let n = 0;
   while (field.length < 7) {
     const humans = DRIVERS.filter((d) => !d.special);

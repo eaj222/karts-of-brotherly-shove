@@ -187,6 +187,18 @@ function addHat(head, d) {
       head.add(pom);
       break;
     }
+    case 'visor': {
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 6, 20), kmat('#ffffff'));
+      band.rotation.x = Math.PI / 2;
+      band.position.y = 0.1;
+      head.add(band);
+      const bill = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.03, 16, 1, false, -Math.PI / 2, Math.PI), kmat('#ffffff'));
+      bill.position.set(0, 0.1, 0.24);
+      head.add(bill);
+      const shades = rbox(0.38, 0.07, 0.03, '#111111', 0, 0.03, 0.27);
+      head.add(shades);
+      break;
+    }
     case 'tricorn': {
       const t = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.12, 3), kmat('#1b1b1b'));
       t.position.y = 0.24;
@@ -230,13 +242,117 @@ function buildPigeon() {
   return g;
 }
 
+// Warden Wisp: a friendly sheet ghost with a little warden's cap and a key ring.
+function buildGhost() {
+  const g = new THREE.Group();
+  const sheet = kmat('#eef3ff', { transparent: true, opacity: 0.88, emissive: '#9fb4ff', emissiveIntensity: 0.25 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.42, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), sheet);
+  body.position.y = 0.72;
+  g.add(body);
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.55, 22, 1, true), sheet);
+  skirt.position.y = 0.48;
+  g.add(skirt);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 8), sheet);
+    tuft.rotation.x = Math.PI;
+    tuft.position.set(Math.sin(a) * 0.44, 0.12, Math.cos(a) * 0.44);
+    g.add(tuft);
+  }
+  const head = new THREE.Group();
+  head.position.y = 0.86;
+  g.add(head);
+  [-1, 1].forEach((s) => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 10), kmat('#151515'));
+    eye.scale.set(0.8, 1.3, 0.5);
+    eye.position.set(s * 0.13, 0.02, 0.36);
+    head.add(eye);
+    const arm = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.45, 8), sheet);
+    arm.rotation.x = -Math.PI / 2.4;
+    arm.position.set(s * 0.42, 0.55, 0.25);
+    g.add(arm);
+  });
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), kmat('#151515'));
+  mouth.scale.set(1, 0.7, 0.4);
+  mouth.position.set(0, -0.14, 0.38);
+  head.add(mouth);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 16), kmat('#2b3550'));
+  cap.position.y = 0.36;
+  head.add(cap);
+  const peak = rbox(0.34, 0.03, 0.16, '#151515', 0, 0.31, 0.22);
+  head.add(peak);
+  const badge = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), kmat('#ffd700', { metalness: 0.7, roughness: 0.25 }));
+  badge.position.set(0, 0.38, 0.25);
+  head.add(badge);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.015, 6, 14), kmat('#c9ced6', { metalness: 0.8, roughness: 0.25 }));
+  ring.position.set(0.34, 0.45, 0.3);
+  g.add(ring);
+  for (let i = 0; i < 3; i++) g.add(rbox(0.03, 0.12, 0.02, '#c9ced6', 0.3 + i * 0.04, 0.33, 0.3));
+  for (const c of g.children) c.position.y += 0.22; // he floats a little
+  g.userData.head = head;
+  return g;
+}
+
+// The Jawn: a fuzzy blob nobody can describe.
+function buildBlob(d) {
+  const g = new THREE.Group();
+  const fur = kmat(d.skin, { roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 2), fur);
+  body.position.y = 0.55;
+  body.scale.set(1, 0.95, 1);
+  g.add(body);
+  const tuftGeo = new THREE.ConeGeometry(0.07, 0.22, 5);
+  const dir = new THREE.Vector3();
+  for (let i = 0; i < 46; i++) {
+    const y = 1 - (i / 45) * 1.6;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.39996;
+    dir.set(Math.cos(a) * r, y, Math.sin(a) * r).normalize();
+    const t = new THREE.Mesh(tuftGeo, i % 3 ? fur : kmat('#4fb84b', { roughness: 0.9 }));
+    t.position.set(dir.x * 0.5, 0.55 + dir.y * 0.48, dir.z * 0.5);
+    t.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    g.add(t);
+  }
+  const head = new THREE.Group();
+  head.position.y = 0.7;
+  g.add(head);
+  [[-0.16, 0.12], [0.16, 0.1]].forEach(([x, sz]) => {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(sz, 14, 12), kmat('#ffffff'));
+    white.position.set(x, 0.05, 0.42);
+    head.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(sz * 0.45, 10, 8), kmat('#151515'));
+    pupil.position.set(x + (x > 0 ? -0.02 : 0.03), 0.05, 0.42 + sz * 0.85);
+    head.add(pupil);
+  });
+  const mouth = rbox(0.16, 0.035, 0.03, '#2a1a10', 0, -0.13, 0.46);
+  head.add(mouth);
+  g.userData.head = head;
+  return g;
+}
+
 export function buildDriver(d) {
   if (d.special === 'pigeon') return buildPigeon();
+  if (d.special === 'ghost') return buildGhost();
+  if (d.special === 'blob') return buildBlob(d);
   const g = new THREE.Group();
   const torso = rbox(0.55, 0.6, 0.38, d.shirt, 0, 0.3, 0);
   g.add(torso);
   if (d.id === 'joey') g.add(rbox(0.5, 0.45, 0.02, '#ffffff', 0, 0.25, 0.2)); // apron
   if (d.id === 'marge') g.add(rbox(0.56, 0.2, 0.39, '#f2c230', 0, 0.42, 0)); // safety stripe
+  if (d.id === 'kiki') {
+    // Paint splats on her overalls
+    [['#ff7ab8', -0.15, 0.4], ['#ffcc22', 0.12, 0.22], ['#7a2bd1', 0.05, 0.48], ['#ffffff', -0.08, 0.15]].forEach(([c, x, y]) => g.add(rbox(0.09, 0.07, 0.02, c, x, y, 0.2)));
+  }
+  if (d.id === 'tricorn') {
+    g.add(rbox(0.16, 0.2, 0.03, '#ffffff', 0, 0.48, 0.2)); // cravat
+    [0.2, 0.32].forEach((y) => g.add(rbox(0.04, 0.04, 0.02, '#ffd700', 0.12, y, 0.2)));
+  }
+  if (d.id === 'rowan') g.add(rbox(0.56, 0.08, 0.39, '#ffffff', 0, 0.48, 0)); // crew stripe
+  if (d.id === 'bree') {
+    g.add(rbox(0.3, 0.12, 0.02, '#ffffff', 0, 0.38, 0.2)); // GUARD patch
+    const whistle = rbox(0.06, 0.05, 0.08, '#f2c230', 0.05, 0.52, 0.24);
+    g.add(whistle);
+  }
   if (d.id === 'kid') {
     // Hoodie hood and a little KK on the chest.
     const hood = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.09, 8, 16), kmat(d.shirt));
