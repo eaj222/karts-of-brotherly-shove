@@ -143,6 +143,7 @@ export class Race {
     this.snapCamera();
     this.hud.showRace(this);
     this.radio(pick(arena ? ARENA_LINES[arena] : trial ? RADIO.trial : RADIO.intro));
+    this.arenaLine = arena ? ARENA_LINES[this.track.course.id] : null;
     this.jumpers = new Jumpers(this);
     if (arena) setupArena(this, arena);
     if (trial) this.setupTrial(playerSpec);

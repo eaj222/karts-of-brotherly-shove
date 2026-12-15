@@ -9,7 +9,7 @@ import { loadSave, writeSave } from './save.js';
 import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
-import { COURSES, ARENA } from './courses.js';
+import { COURSES, ARENAS } from './courses.js';
 import { CupRun, cupOf } from './cup.js';
 
 const canvas = document.getElementById('game');
@@ -87,7 +87,7 @@ let world = null;
 let track = null;
 let hud = null;
 function ensureWorld(courseId = 'broad') {
-  const course = courseId === 'bowl' ? ARENA : COURSES[courseId] || COURSES.broad;
+  const course = ARENAS[courseId] || COURSES[courseId] || COURSES.broad;
   if (world && track.course === course) return;
   if (world) {
     // Free the old course before building the new one.
@@ -112,7 +112,7 @@ const menus = new Menus({
   onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
   onStart: (spec, difficulty, courseId, gameMode = 'race') => {
-    if (gameMode === 'battle' || gameMode === 'bigair') { endCup(); startRace(spec, difficulty, null, 'bowl', null, false, gameMode); return; }
+    if (gameMode === 'battle' || gameMode === 'bigair') { endCup(); startRace(spec, difficulty, null, menus.arenaId(), null, false, gameMode); return; }
     if (gameMode === 'trial') { endCup(); startRace(spec, difficulty, null, COURSES[courseId] ? courseId : 'broad', null, true); return; }
     if (cupOf(courseId)) { startCup(spec, difficulty, cupOf(courseId)); return; }
     endCup();
@@ -321,7 +321,7 @@ function startFriendRace() {
   const difficulty = menus.choice.difficulty;
   const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
   const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
-  const course = arena ? 'bowl' : COURSES[menus.choice.course] ? menus.choice.course : 'broad';
+  const course = arena ? menus.arenaId() : COURSES[menus.choice.course] ? menus.choice.course : 'broad';
   net.send({ t: 'start', grid: guestGrid, difficulty, course, arena });
   menus.hideAll();
   startRace(hostSpec, difficulty, hostGrid, course, null, false, arena);
@@ -342,8 +342,8 @@ function friendResults() {
 
 const FRIEND_MODES = [
   ['race', '🏁 Race', 'Race the course you picked last'],
-  ['battle', '🥊 Battle', 'Points for hits and stomps in the Bowl'],
-  ['bigair', '🛹 Big Air', 'Trick contest in the Bowl'],
+  ['battle', '🥊 Battle', 'Points for hits and stomps in your arena'],
+  ['bigair', '🛹 Big Air', 'Trick contest in your arena'],
 ];
 
 function renderFriendOpts() {

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURSES, ARENA } from './courses.js';
+import { arenaFloorTexture, arenaWallTexture, buildRooftops, buildFDR, buildHarbor } from './scenery5.js';
 import { buildPotholes, buildTailgate, buildShore, buildCityHallTower } from './scenery4.js';
 import { buildSchuylkill, buildBridge, buildEasternState, buildPennsLanding, buildWater } from './scenery3.js';
 import { surfaceTexture, buildOldCity, buildWissahickon, buildManayunk, buildReading, buildCrossers, makeCrowd } from './scenery2.js';
@@ -602,7 +603,7 @@ export class Track {
     const groundColor = this.course.groundColor || (this.course.scenery === 'market' ? '#8a8a7a' : this.course.forest ? '#4f6b3a' : this.course.indoor ? '#5a4a3a' : '#7e8a6a');
     const ground = new THREE.Mesh(geo, mat(groundColor));
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.05;
+    ground.position.y = this.course.groundY ?? -0.05;
     ground.userData.lifted = true;
     scene.add(ground);
     const m = this.hmap;
@@ -701,7 +702,7 @@ export class Track {
       g.fillRect(w - 11, 0, 5, h);
     });
     roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
-    const floorTex = this.course.arena ? concreteTexture() : this.course.surface ? surfaceTexture(this.course.surface) : roadTex;
+    const floorTex = this.course.floor ? arenaFloorTexture(this.course.floor) : this.course.arena ? concreteTexture() : this.course.surface ? surfaceTexture(this.course.surface) : roadTex;
     const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: floorTex }), 14, true, (s) => this.onSteps(s));
     scene.add(road);
 
@@ -1919,7 +1920,7 @@ export class Track {
   buildBowl(scene) {
     const b = this.bank;
     const H = b.height;
-    const wallTex = canvasTexture(256, 256, (g, w, h) => {
+    const wallTex = this.course.wallStyle ? arenaWallTexture(this.course.wallStyle) : canvasTexture(256, 256, (g, w, h) => {
       g.fillStyle = '#c9c4b8';
       g.fillRect(0, 0, w, h);
       for (let i = 0; i < 900; i++) {
@@ -1998,6 +1999,46 @@ export class Track {
       const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, 0.18, 6, true), mat('#c0c4c8', { emissive: '#222222' }));
       tube.userData.lifted = true;
       scene.add(tube);
+    }
+    if (this.course.scenery !== 'bowl') {
+      // Any oval: a flat deck strip outside, the island filled in, and a drop
+      // down from the deck's outer edge.
+      const innerSide = -this.outerSign;
+      const deckMat = this.course.floor ? new THREE.MeshLambertMaterial({ map: arenaFloorTexture(this.course.floor) }) : mat('#b5b0a4');
+      strip(this.outerSign, this.wall, this.wall + 16, 0, this.length, deckMat, 0.01);
+      const shape = new THREE.Shape();
+      for (let s = 0; s < this.length; s += 3) {
+        const p = this.point(s, innerSide * (this.wall - 0.2));
+        if (s === 0) shape.moveTo(p.x, -p.z); else shape.lineTo(p.x, -p.z);
+      }
+      shape.closePath();
+      const island = new THREE.Mesh(new THREE.ShapeGeometry(shape), this.course.islandColor ? mat(this.course.islandColor) : deckMat);
+      island.rotation.x = -Math.PI / 2;
+      island.position.y = H;
+      island.userData.lifted = true;
+      scene.add(island);
+      const drop = [];
+      const dropUv = [];
+      const yLow = (this.course.groundY ?? 0) - 0.1;
+      for (let s = 0; s <= this.length; s += 3) {
+        const p = this.point(s, this.outerSign * (this.wall + 16));
+        drop.push(p.x, H, p.z, p.x, yLow, p.z);
+        dropUv.push(s / 8, 0, s / 8, (H - yLow) / 8);
+      }
+      const idx = [];
+      for (let i = 0; i < drop.length / 6 - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      const dg = new THREE.BufferGeometry();
+      dg.setAttribute('position', new THREE.Float32BufferAttribute(drop, 3));
+      dg.setAttribute('uv', new THREE.Float32BufferAttribute(dropUv, 2));
+      dg.setIndex(idx);
+      dg.computeVertexNormals();
+      const dropMesh = new THREE.Mesh(dg, new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide }));
+      dropMesh.userData.lifted = true;
+      scene.add(dropMesh);
+      if (this.course.scenery === 'rooftops') buildRooftops(this, scene);
+      if (this.course.scenery === 'fdr') buildFDR(this, scene);
+      if (this.course.scenery === 'harbor') buildHarbor(this, scene);
+      return;
     }
     // Deck around the outside, the island top, and the outer drop.
     const R = Math.hypot(this.course.ctrl[0][0], this.course.ctrl[0][1]);

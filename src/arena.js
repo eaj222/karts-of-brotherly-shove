@@ -16,13 +16,18 @@ const TRICK_POINTS = { flip: 15, backflip: 15, rollL: 12, rollR: 12, spin: 10 };
 
 export const ARENA_LINES = {
   battle: [
-    ['Big Sal', 'Battle in the Bowl! Points for every hit. Land on somebody for a bonus.'],
-    ['Tina from Tacony', 'Live from under I-95, where the karts are angry and the concrete is hard.'],
+    ['Big Sal', 'Battle time! Points for every hit. Land on somebody for a bonus.'],
+    ['Tina from Tacony', 'Live from the arena, where the karts are angry and the walls are hard.'],
+    ['Big Sal', 'Join, or Die! That\'s what the snake said, and that\'s what this battle is about.'],
   ],
   bigair: [
     ['Big Sal', 'Big Air contest! Hit the orange ramps, do tricks, land clean. Style points, baby!'],
     ['Tina from Tacony', 'The judges are here. The judges are me. Impress me.'],
   ],
+  bowl: ['Tina from Tacony', 'Live from under I-95, where the concrete is hard and the karts are harder.'],
+  rooftops: ['Tina from Tacony', 'We\'re up on the roofs tonight. Mind the alleys, and somebody turn down that grill.'],
+  fdr: ['Big Sal', 'FDR Skatepark! Built by skaters, now wrecked by karts. Respect the concrete.'],
+  harbor: ['Tina from Tacony', 'Down at the harbor, where folks are napping in hammocks. Not for long.'],
   stomp: ['Landed right on ya!', 'Special delivery from the sky!', 'Air mail, jawn!'],
 };
 
@@ -60,6 +65,7 @@ export function addScore(race, k, pts, why, best = 0) {
 export function arenaTick(race, dt) {
   if (race.state !== 'racing') return;
   const left = race.arenaTime - race.raceTime;
+  if (race.arenaLine && race.raceTime > 9) { race.radio(race.arenaLine); race.arenaLine = null; }
   if (left <= 10 && !race.tenWarned) { race.tenWarned = true; race.hud.countdown('10 SECONDS!'); }
   // The friend's phone waits for the host to call time (with a fallback).
   if (left <= 0 && (race.role !== 'guest' || race.netFinished || left < -5)) endArena(race);

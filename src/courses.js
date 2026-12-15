@@ -385,6 +385,7 @@ export const COURSES = {
 export const ARENA = {
   id: 'bowl',
   name: 'The Bowl Under 95',
+  icon: '🛣️',
   blurb: 'A concrete skatepark bowl under the highway. Ride the walls, hit the orange launch ramps.',
   ctrl: [[60.0, 0.0], [57.96, 15.53], [51.96, 30.0], [42.43, 42.43], [30.0, 51.96], [15.53, 57.96], [0.0, 60.0], [-15.53, 57.96], [-30.0, 51.96], [-42.43, 42.43], [-51.96, 30.0], [-57.96, 15.53], [-60.0, 0.0], [-57.96, -15.53], [-51.96, -30.0], [-42.43, -42.43], [-30.0, -51.96], [-15.53, -57.96], [-0.0, -60.0], [15.53, -57.96], [30.0, -51.96], [42.43, -42.43], [51.96, -30.0], [57.96, -15.53]],
   roadHalf: 22,
@@ -398,5 +399,84 @@ export const ARENA = {
   coinLines: [[38.6, 46.0, 0], [-59.1, 10.4, 0], [20.5, -56.4, 0]],
   scenery: 'bowl',
 };
+
+// An oval of control points, plus spots on it at given angles (degrees).
+function oval(a, b, n = 24) {
+  return Array.from({ length: n }, (_, i) => {
+    const t = (i / n) * Math.PI * 2;
+    return [+(a * Math.cos(t)).toFixed(2), +(b * Math.sin(t)).toFixed(2)];
+  });
+}
+function onOval(a, b, degs, lat) {
+  return degs.map((d) => {
+    const t = (d * Math.PI) / 180;
+    const p = [+(a * Math.cos(t)).toFixed(1), +(b * Math.sin(t)).toFixed(1)];
+    return lat === undefined ? p : [...p, lat];
+  });
+}
+
+// Every arena for Battle and Big Air. The Bowl is the original.
+export const ARENAS = {
+  bowl: ARENA,
+  rooftops: {
+    id: 'rooftops',
+    name: 'Rowhome Rooftops',
+    icon: '🏠',
+    blurb: 'Night on the flat tar roofs of a rowhome block. Brick parapets, string lights, and ramps that fling you roof to roof.',
+    ctrl: oval(64, 50),
+    roadHalf: 18,
+    wall: 24,
+    arena: true,
+    noHomes: true,
+    night: true,
+    floor: 'tar',
+    wallStyle: 'brick',
+    groundY: -24,
+    groundColor: '#2a2a2e',
+    bank: { width: 6, height: 3.4 },
+    pads: [[0, 1], [50, 1], [100, 1], [150, 1], [200, 1], [250, 1], [300, 1], [75, -1], [195, -1], [315, -1]],
+    pickupRows: onOval(64, 50, [20, 80, 140, 200, 260, 320]),
+    coinLines: onOval(64, 50, [50, 170, 290], 0),
+    scenery: 'rooftops',
+  },
+  fdr: {
+    id: 'fdr',
+    name: 'FDR Skatepark',
+    icon: '🛹',
+    blurb: 'The do-it-yourself concrete park in South Philly. Deep graffiti walls, a pillar forest in the middle, and big launch ramps.',
+    ctrl: oval(70, 58),
+    roadHalf: 20,
+    wall: 29,
+    arena: true,
+    noHomes: true,
+    wallStyle: 'graffiti',
+    bank: { width: 9, height: 7.5 },
+    pads: [[15, 1], [75, 1], [135, 1], [195, 1], [255, 1], [315, 1], [45, -1], [165, -1], [285, -1]],
+    pickupRows: onOval(70, 58, [0, 60, 120, 180, 240, 300]),
+    coinLines: onOval(70, 58, [30, 150, 270], 0),
+    scenery: 'fdr',
+  },
+  harbor: {
+    id: 'harbor',
+    name: 'Harbor Park Hammocks',
+    icon: '🌊',
+    blurb: 'A boardwalk ring on the Delaware waterfront. Floating barges full of hammocks and light-up trees in the middle.',
+    ctrl: oval(68, 54),
+    roadHalf: 19,
+    wall: 26,
+    arena: true,
+    noHomes: true,
+    floor: 'deck',
+    wallStyle: 'harbor',
+    groundColor: '#3d7fa8',
+    islandColor: '#3d7fa8',
+    bank: { width: 7, height: 4 },
+    pads: [[0, 1], [60, 1], [120, 1], [180, 1], [240, 1], [300, 1], [90, -1], [270, -1]],
+    pickupRows: onOval(68, 54, [30, 90, 150, 210, 270, 330]),
+    coinLines: onOval(68, 54, [0, 120, 240], 0),
+    scenery: 'harbor',
+  },
+};
+export const ARENA_ORDER = ['bowl', 'rooftops', 'fdr', 'harbor'];
 
 export const COURSE_ORDER = ['broad', 'market', 'parkway', 'boathouse', 'oldcity', 'wissahickon', 'manayunk', 'reading', 'schuylkill', 'bridge', 'easternstate', 'pennslanding', 'potholes', 'tailgate', 'shore', 'cityhall'];

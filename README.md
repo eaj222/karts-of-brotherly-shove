@@ -99,7 +99,14 @@ Very rarely (humans only, once per race) an item box gives you **The Snowball**.
 
 ## Battle and Big Air
 
-Pick **Battle** or **Big Air** in the Mode row on the kart screen. Both happen in **The Bowl Under 95**, a concrete bowl with tall curved walls you can drive up.
+Pick **Battle** or **Big Air** in the Mode row on the kart screen, then pick an arena. Every arena is a ring with curved walls you can drive up:
+
+- **The Bowl Under 95:** the concrete bowl under the highway.
+- **Rowhome Rooftops:** night on the tar roofs, with brick parapets, string lights, a pigeon coop, and alleys dropping away between the roofs.
+- **FDR Skatepark:** deep graffiti walls (the tallest), and a forest of highway pillars in the middle.
+- **Harbor Park Hammocks:** a boardwalk ring around floating barges full of hammocks and light-up trees, with a tall ship out on the river.
+
+Playing with a friend uses the arena the host picked.
 
 - **Launch ramps:** the orange strips at the top of the wall fire you high into the air. In Battle they aim you at a rival on the floor. Land on them for a **stomp** (+5).
 - **Battle (2:30):** item hits are +3, stomps are +5, and each clean trick is +1. Most points wins.
@@ -142,6 +149,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
 | `src/scenery2.js` | Water Ice Cup set pieces: road surfaces, Old City landmarks, the woods and covered bridge, the canal and the Wall, the market hall, crowds |
 | `src/scenery3.js` | Soft Pretzel Cup set pieces: traffic, barriers, the bridge and train, the prison, tall ships and the ice rink |
+| `src/scenery5.js` | Arena set pieces: Rowhome Rooftops, FDR Skatepark and Harbor Park Hammocks |
 | `src/scenery4.js` | Jawn Cup set pieces: potholes and holiday lights, the tailgate lots, the boardwalk and beach, and City Hall Tower |
 | `src/arena.js` | Battle and Big Air in The Bowl Under 95: launch ramps, scoring, timer and arena AI |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |

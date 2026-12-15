@@ -29,7 +29,7 @@ function jerseyBarriers(tr, scene, skip = () => false) {
   }
 }
 
-function skyline(scene, cx, cz, n = 14, spread = 120) {
+export function skyline(scene, cx, cz, n = 14, spread = 120) {
   for (let i = 0; i < n; i++) {
     const h = rnd(40, 140);
     const w = rnd(14, 26);

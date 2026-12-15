@@ -1,6 +1,6 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
 import { DRIVERS, KART_BODIES, WHEELS, TOPPERS, HORNS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS, UNLOCKS } from './data.js';
-import { COURSES, COURSE_ORDER, ARENA } from './courses.js';
+import { COURSES, COURSE_ORDER, ARENAS, ARENA_ORDER } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
 import { CUPS, CUP_ORDER, CUP_PRIZE, cupOf } from './cup.js';
@@ -337,6 +337,11 @@ export class Menus {
     return Object.entries(KART_BODIES).filter(([id, k]) => this.isUnlocked(k.unlock) && (!k.shop || this.owned('kart').includes(id)));
   }
 
+  arenaId() {
+    const id = this.save.settings.arena;
+    return ARENAS[id] ? id : 'bowl';
+  }
+
   toppersList() {
     return Object.entries(TOPPERS).filter(([id, t]) => !t.shop || this.owned('topper').includes(id));
   }
@@ -422,7 +427,7 @@ export class Menus {
     for (const [id, name, sub] of [
       ['race', 'Race', '8 racers, items, jump-outs'],
       ['trial', 'Time Trial ⏱️', 'Just you vs the clock and your ghost'],
-      ['battle', 'Battle 🥊', 'Bowl brawl: points for hits and stomps'],
+      ['battle', 'Battle 🥊', 'Arena brawl: points for hits and stomps'],
       ['bigair', 'Big Air 🛹', 'Trick contest: launch, flip, land clean'],
     ]) {
       mg.appendChild(this.card(name, sub, this.choice.mode === id, () => {
@@ -438,7 +443,12 @@ export class Menus {
     if (this.choice.mode === 'battle' || this.choice.mode === 'bigair') {
       $('#cup-tabs').innerHTML = '';
       const best = (this.save.bestScore || {})[this.choice.mode];
-      cg.appendChild(this.card(`🛹 ${ARENA.name}`, best ? `Your best: ${best} points` : ARENA.blurb, true, () => {}));
+      const cur = this.arenaId();
+      for (const id of ARENA_ORDER) {
+        const A = ARENAS[id];
+        cg.appendChild(this.card(`${A.icon} ${A.name}`, A.blurb, id === cur, () => { this.save.settings.arena = id; this.persist(); this.renderKart(); }));
+      }
+      if (best) cg.appendChild(this.card(`Your best ${this.choice.mode === 'battle' ? 'Battle' : 'Big Air'} score`, `${best} points`, false, () => {}));
       this.renderDiff();
       return;
     }
