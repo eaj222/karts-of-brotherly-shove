@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURSES, ARENA } from './courses.js';
+import { buildSchuylkill, buildBridge, buildEasternState, buildPennsLanding, buildWater } from './scenery3.js';
 import { surfaceTexture, buildOldCity, buildWissahickon, buildManayunk, buildReading, buildCrossers, makeCrowd } from './scenery2.js';
 import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken, buildCrate } from './models.js';
 
@@ -72,7 +73,10 @@ export class Track {
     const sOf = ([x, z]) => this.nearest(x, z, -1).s;
     this.roughZones = (course.rough || []).map(([a, b]) => [sOf(a), sOf(b)]);
     this.fords = course.ford ? [sOf(course.ford)] : [];
-    this.narrows = course.coveredBridge ? [[...course.coveredBridge.map(sOf)].sort((a, b) => a - b).concat(course.roadHalf + 1.5)] : [];
+    const zone = (pair) => pair.map(sOf).sort((a, b) => a - b);
+    this.narrows = [...(course.coveredBridge ? [course.coveredBridge] : []), ...(course.tunnels || [])].map((p) => zone(p).concat(course.roadHalf + 1.5));
+    this.windZones = (course.wind || []).map(zone);
+    this.iceZones = course.ice ? [zone(course.ice)] : [];
     this.hazards = [];
     this.roadObs = []; // in-road blockers the AI steers around: {s, lat, r}
     this.obstacles = [];
@@ -329,6 +333,18 @@ export class Track {
     return this.roughZones.some(([a, b]) => this.inZone(s, a, b));
   }
 
+  windAt(s) {
+    return this.windZones.some(([a, b]) => this.inZone(s, a, b));
+  }
+
+  iceAt(s) {
+    return this.iceZones.some(([a, b]) => this.inZone(s, a, b));
+  }
+
+  inWater(x, z) {
+    return (this.course.water || []).some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1);
+  }
+
   fordAt(s) {
     return this.fords.some((f) => Math.abs(this.wrapS(s - f + this.length / 2) - this.length / 2) < 6);
   }
@@ -399,8 +415,8 @@ export class Track {
     this.buildKickers(scene);
     if (!c.noHomes) this.buildRowhomes(scene);
     if (!c.arena && !c.indoor) {
-      if (!c.forest) this.buildLamps(scene);
-      this.buildTrees(scene);
+      if (!c.forest && !c.prison) this.buildLamps(scene);
+      if (!c.prison && !c.barriers) this.buildTrees(scene);
     }
     if (c.medianCars) this.buildMedianCars(scene);
     if (c.buses) this.buildBuses(scene);
@@ -413,6 +429,11 @@ export class Track {
     if (c.scenery === 'wissahickon') buildWissahickon(this, scene);
     if (c.scenery === 'manayunk') buildManayunk(this, scene);
     if (c.scenery === 'reading') buildReading(this, scene);
+    if (c.water) buildWater(this, scene);
+    if (c.scenery === 'schuylkill') buildSchuylkill(this, scene);
+    if (c.scenery === 'bridge') buildBridge(this, scene);
+    if (c.scenery === 'easternstate') buildEasternState(this, scene);
+    if (c.scenery === 'pennslanding') buildPennsLanding(this, scene);
     if (c.crowds) buildCrossers(this, scene, c.crowds, 'crowd', makeCrowd, 11);
     if (c.geese) this.buildGeese(scene);
     if (c.cones) this.buildCones(scene);
@@ -687,7 +708,7 @@ export class Track {
     });
     walkTex.wrapS = walkTex.wrapT = THREE.RepeatWrapping;
     walkTex.repeat.set(4, 1);
-    const walkMat = this.course.forest ? mat('#5f8a3f') : new THREE.MeshLambertMaterial({ map: walkTex });
+    const walkMat = this.course.forest ? mat('#5f8a3f') : this.course.barriers ? mat('#4a4b4f') : this.course.prison ? mat('#6a665e') : new THREE.MeshLambertMaterial({ map: walkTex });
     if (this.course.arena) return;
     scene.add(this.ribbon(this.roadHalf, this.wall + 2, 0.12, walkMat, 4));
     scene.add(this.ribbon(-this.wall - 2, -this.roadHalf, 0.12, walkMat, 4));
@@ -1081,6 +1102,7 @@ export class Track {
       if (cc.river != null && x < cc.river + 40) return false;
       if (this.hmap && this.hAt(x, z) > 0.3 && !cc.homesOnHills) return false;
       if (cc.canal != null && x < cc.canal + 14) return false;
+      if (this.inWater(x, z) || this.inWater(x + 8, z) || this.inWater(x - 8, z) || this.inWater(x, z + 8) || this.inWater(x, z - 8)) return false;
       if (cc.keepClear && cc.keepClear.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr)) return false;
       if (cc.museum && Math.hypot(x - cc.museum[0], z - cc.museum[1]) < 130) return false;
       if (cc.fountain && Math.hypot(x - cc.fountain[0], z - cc.fountain[1]) < 45) return false;
@@ -1191,6 +1213,7 @@ export class Track {
         const lat = sd * (this.wall - 3);
         const p = this.point(s, lat);
         if (Math.hypot(p.x - this.hallCenter.x, p.z - this.hallCenter.y) < 75) continue;
+        if (this.inWater(p.x, p.z)) continue;
         const rb = this.course.riverBand;
         if (rb && p.x > rb[0] - 8 && p.x < rb[1] + 8) continue;
         spots.push(p);

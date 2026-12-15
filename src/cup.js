@@ -32,9 +32,22 @@ export const CUPS = {
       0: LOSE,
     },
   },
+  pretzel: {
+    id: 'pretzel',
+    name: 'Soft Pretzel Cup',
+    icon: '🥨',
+    trophy: '🥨',
+    courses: ['schuylkill', 'bridge', 'easternstate', 'pennslanding'],
+    radio: {
+      1: ['Big Sal', 'A golden soft pretzel! Twisted, salted, and all yours. Mustard\'s on the house!'],
+      2: ['Tina from Tacony', 'Second in the Pretzel Cup. You beat the traffic AND the ghosts. Almost.'],
+      3: ['Big Sal', 'Bronze pretzel! Still warm. Still delicious.'],
+      0: LOSE,
+    },
+  },
 };
 
-export const CUP_ORDER = ['cheesesteak', 'waterice'];
+export const CUP_ORDER = ['cheesesteak', 'waterice', 'pretzel'];
 export const CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
 export const CUP_PRIZE = [60, 40, 25];
 // Older saves just said 'cup'.

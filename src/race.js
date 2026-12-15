@@ -281,6 +281,7 @@ export class Race {
     this.time += dt;
     this.radioCooldown -= dt;
     this.popupCooldown -= dt;
+    this.track.update(dt, this.time);
     const playerInput = this.input.read(this.settings.autoGas && this.state !== 'countdown');
 
     if (this.state === 'countdown') this.updateCountdown(playerInput);
@@ -472,7 +473,7 @@ export class Race {
       if (Math.abs(k.speed) > 6 && Math.random() < 0.7) this.particles.emit(k.x, 0.4 + tr.hill(k.s), k.z, 3, { color: '#bfe8ff', speed: 5, up: 4, life: 0.5, spread: 1, abs: true });
       if (k.isPlayer && !k.inFord) { this.sound.splash(); k.inFord = true; }
     } else k.inFord = false;
-    const offroad = !this.arena && Math.abs(k.lat) > tr.roadHalf + 0.6;
+    const offroad = !this.arena && !tr.course.barriers && Math.abs(k.lat) > tr.roadHalf + 0.6;
     if (offroad && k.boostT <= 0) top *= 0.62;
 
     let { steer, gas, brake } = c;
@@ -481,6 +482,26 @@ export class Race {
       k.greaseT -= dt;
       steer = steer * 0.3 + Math.sin(this.time * 7 + k.index) * 0.35;
       if (Math.random() < 0.3) this.particles.emit(k.x, k.y + 0.3, k.z, 1, { color: '#fff3a0', speed: 2, up: 1, life: 0.4 });
+    }
+    if (tr.iceZones.length && tr.iceAt(k.s) && k.y < 0.3) {
+      // The ice rink: hardly any grip.
+      steer = steer * 0.4 + Math.sin(this.time * 3 + k.index) * 0.15;
+      if (k.isPlayer && !k.onIce) { k.onIce = true; this.popup('Ice rink! Easy on the wheel!', '#bfe8ff'); }
+    } else k.onIce = false;
+    if (tr.windZones.length && tr.windAt(k.s) && this.state === 'racing') {
+      // Wind gusts on the bridge: every 7 seconds, alternating sides.
+      const cyc = this.time % 7;
+      if (cyc < 2.2) {
+        const dir = Math.floor(this.time / 7) % 2 ? 1 : -1;
+        const f = tr.frame(k.s);
+        const push = (6.5 / Math.max(0.8, k.mass)) * dt * Math.sin((cyc / 2.2) * Math.PI);
+        k.x += f.nx * dir * push;
+        k.z += f.nz * dir * push;
+        if (k.isPlayer) {
+          if (Math.random() < 0.6) this.particles.emit(k.x - f.nx * dir * 8, k.y + 1.5, k.z - f.nz * dir * 8, 1, { color: '#ffffff', speed: 14, up: 0, life: 0.5, gravity: 0, spread: 3 });
+          if (this.gustWarned !== Math.floor(this.time / 7)) { this.gustWarned = Math.floor(this.time / 7); this.hud.warn(dir > 0 ? 'WIND GUST! Hold it left!' : 'WIND GUST! Hold it right!'); }
+        }
+      }
     }
     if (k.towT > 0) {
       // Hooked by the tow truck: dragged backward, no say in it.

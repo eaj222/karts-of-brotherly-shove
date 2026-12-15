@@ -45,6 +45,15 @@ The second cup. Pick it from the cup tabs above the Course row, then pick a cour
 - **Manayunk Wall:** flat and fast down Main Street by the canal and the old mills, then a brutal climb up The Wall past cheering fans, and a long screaming downhill.
 - **Reading Terminal Rush:** indoors through the big market hall, between food counters under hanging lamps, with the lunch crowd crossing in front of you.
 
+## Soft Pretzel Cup
+
+The third cup, with a golden soft pretzel for the winner.
+
+- **Schuylkill Crawl:** the expressway at rush hour, between concrete barriers. The traffic crawls and brakes for no reason, so weave through it. Hitting a car spins you out.
+- **Bridge to Jersey:** flat out across the Ben Franklin Bridge on one deck and back on the other, high over the Delaware, with the train running between the decks. Every 7 seconds a wind gust pushes karts sideways (light karts get pushed more).
+- **Eastern State Spook:** night inside the old prison. Race down the vaulted cellblocks, round the hub, and dodge ghosts drifting across the yard.
+- **Penn's Landing Pier:** along the waterfront past the tall ships, then out on the pier across the ice rink, where your steering barely grips.
+
 ## Time Trial
 
 On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the course with three cheesesteak boosts: no rivals, no item boxes, no jump-outs. After each lap you see your time and how far ahead or behind your best you are. Your fastest lap is saved as a see-through blue **ghost** that races you next time. Course records and best laps are kept for each course.
@@ -107,6 +116,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/track.js` | Builds any course: road, hills, scenery, car wash, ramp and pit, market stalls, crates, barrels, Parkway set pieces |
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
 | `src/scenery2.js` | Water Ice Cup set pieces: road surfaces, Old City landmarks, the woods and covered bridge, the canal and the Wall, the market hall, crowds |
+| `src/scenery3.js` | Soft Pretzel Cup set pieces: traffic, barriers, the bridge and train, the prison, tall ships and the ice rink |
 | `src/arena.js` | Battle and Big Air in The Bowl Under 95: launch ramps, scoring, timer and arena AI |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |

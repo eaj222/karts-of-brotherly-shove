@@ -64,7 +64,7 @@ export function surfaceTexture(kind) {
   return t;
 }
 
-function brickTexture(base = '#8f3b2a', trim = '#f4f1ea', rows = 3, cols = 6) {
+export function brickTexture(base = '#8f3b2a', trim = '#f4f1ea', rows = 3, cols = 6) {
   return canvasTexture(256, 256, (g, w, h) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
@@ -356,7 +356,7 @@ export function buildWissahickon(tr, scene) {
   scene.add(sg, box(0.2, 2.2, 0.2, '#5a3a22', q.x, 1.1, q.z));
 }
 
-function farFromRoad(tr, x, z, r) {
+export function farFromRoad(tr, x, z, r) {
   for (let i = 0; i < tr.px.length; i += 3) {
     if ((x - tr.px[i]) ** 2 + (z - tr.pz[i]) ** 2 < r * r) return false;
   }
@@ -364,7 +364,7 @@ function farFromRoad(tr, x, z, r) {
 }
 
 // A vertical wall that follows the road at a given lat.
-function wallRibbon(tr, lat, y0, y1, material, skip) {
+export function wallRibbon(tr, lat, y0, y1, material, skip) {
   const pos = [];
   const uv = [];
   const idx = [];
@@ -396,7 +396,7 @@ function wallRibbon(tr, lat, y0, y1, material, skip) {
 }
 
 // One slope of a pitched roof: from (lat, yEdge) up to the ridge (0, yRidge).
-function roofRibbon(tr, lat, latRidge, yEdge, yRidge, material, skip) {
+export function roofRibbon(tr, lat, latRidge, yEdge, yRidge, material, skip) {
   const pos = [];
   const idx = [];
   let vi = 0;
@@ -496,7 +496,7 @@ export function buildManayunk(tr, scene) {
   scene.add(sg, box(0.15, 3, 0.15, '#2b2b2b', ms.x, 1.5, ms.z));
 }
 
-function makePerson(shirt) {
+export function makePerson(shirt) {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 1.1, 8), mat(shirt || pick(['#d9452b', '#2b6cd1', '#f2c230', '#1e8a4c', '#7a2bd1', '#ffffff', '#ff8a1a', '#111111'])));
   body.position.y = 0.9;

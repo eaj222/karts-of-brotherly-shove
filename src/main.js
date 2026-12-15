@@ -468,7 +468,6 @@ function frame() {
     if (input.consumePause()) setPaused(!paused);
     // A two-player race keeps running while the pause menu is up.
     if (!paused || race.net) {
-      track.update(dt, race.time);
       race.update(dt);
     }
     renderer.render(world, camera);
