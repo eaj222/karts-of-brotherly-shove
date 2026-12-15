@@ -40,9 +40,9 @@ On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the 
 
 An underdog boxer from a corner gym who trains on the museum steps. Unlock him, and his **Ring Rider** kart (a boxing ring on wheels), by running the museum steps and finishing top 3 on Parkway Climb. His **Comeback** ability gives him extra top speed whenever he's in the back half of the pack. Until you unlock him, he still shows up as a rival.
 
-## Race a friend
+## Play a friend
 
-Two phones can race each other (plus 6 computer racers). One player taps **Race a friend → Host a race** and reads out the 4-letter code; the other taps **Race a friend**, types the code and taps **Join**.
+Two phones can play each other: a race (plus 6 computer racers), Battle or Big Air. One player taps **Play a friend → Host a race** and reads out the 4-letter code; the other taps **Play a friend**, types the code and taps **Join**.
 
 The host's phone runs the race and sends snapshots 20 times a second; the friend's phone drives its own kart and sends its position back. Phones talk directly over WebRTC. The free public PeerJS server only helps them find each other by code. Wi-Fi is most reliable; some strict cell networks can block direct connections. For local testing, run a PeerJS server and open the game with `?peer=127.0.0.1:9000`.
 
@@ -57,6 +57,7 @@ Pick **Battle** or **Big Air** in the Mode row on the kart screen. Both happen i
 - **Launch ramps:** the orange strips at the top of the wall fire you high into the air. In Battle they aim you at a rival on the floor. Land on them for a **stomp** (+5).
 - **Battle (2:30):** item hits are +3, stomps are +5, and each clean trick is +1. Most points wins.
 - **Big Air (2:00):** no items. Tap DRIFT in the air for flips and rolls. Score = trick points x number of different tricks + air time, with a bonus for landing on a ramp. Land clean or you score nothing.
+- **With a friend:** on Play a friend, the host picks Race, Battle or Big Air, then 1 vs 1 (just you two) or Free-for-all (plus 6 computer drivers). The host's phone keeps score.
 
 ## Controls
 

@@ -27,7 +27,7 @@
       </div>
       <div class="menu">
         <button class="big" data-go="select">Race</button>
-        <button id="to-friend">Race a friend</button>
+        <button id="to-friend">Play a friend</button>
         <button data-go="shop">Coin shop 🪙</button>
         <button data-go="creator">Create your racer</button>
         <button data-go="settings">Settings</button>
@@ -117,8 +117,8 @@
     <!-- Race a friend -->
     <section id="screen-friend" class="screen panel-screen">
       <div class="panel narrow">
-        <h2>Race a friend</h2>
-        <p class="note">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. You race with the driver and kart you picked last, plus 6 computer racers.</p>
+        <h2>Play a friend</h2>
+        <p class="note">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. You play with the driver and kart you picked last. The host picks what to play.</p>
         <div id="f-pick" class="menu">
           <button class="big" id="f-host">Host a race</button>
           <div class="join-row">
@@ -127,10 +127,18 @@
           </div>
         </div>
         <div id="f-code" class="code hidden"></div>
+        <div id="f-host-opts" class="hidden">
+          <h3>What to play</h3>
+          <div id="f-mode" class="grid small"></div>
+          <div id="f-crowd-wrap">
+            <h3>Who's in it</h3>
+            <div id="f-crowd" class="grid small"></div>
+          </div>
+        </div>
         <p id="f-status" class="note"></p>
         <div class="row">
           <button id="f-back">Back</button>
-          <button class="big hidden" id="f-start">Start race!</button>
+          <button class="big hidden" id="f-start">Start!</button>
         </div>
       </div>
     </section>

@@ -171,7 +171,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
     playerSpec: spec,
     opponents: opponents || pickOpponents(spec),
     trial: trial && !mp,
-    arena: mp ? null : arena,
+    arena,
     difficulty,
     settings: save.settings,
     hud,
@@ -189,6 +189,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
       hud.hide();
       mode = 'menu';
       menus.showArenaResults(rows, am);
+      if (mp) friendResults();
       return;
     }
     if (race && race.trial) {
@@ -227,6 +228,8 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
 // ---------- Race a friend ----------
 let net = null;
 let friendSpec = null;
+// What the host picked on the friend screen.
+const friendPlay = { mode: 'race', crowd: false };
 const $id = (id) => document.getElementById(id);
 const fStatus = (t) => { $id('f-status').textContent = t; };
 
@@ -234,6 +237,7 @@ function resetFriendScreen() {
   $id('f-pick').classList.remove('hidden');
   $id('f-code').classList.add('hidden');
   $id('f-start').classList.add('hidden');
+  $id('f-host-opts').classList.add('hidden');
   $id('f-host').disabled = false;
   $id('f-join').disabled = false;
 }
@@ -262,14 +266,15 @@ function friendMessage(m) {
     friendSpec = m.spec;
     fStatus(`${m.spec.driver.name} joined! Start when you're both ready.`);
     $id('f-start').classList.remove('hidden');
+    renderFriendOpts();
     net.send({ t: 'welcome', name: menus.spec().driver.name });
   } else if (m.t === 'welcome') {
-    fStatus(`Connected to ${m.name}! Waiting for them to start the race...`);
+    fStatus(`Connected to ${m.name}! Waiting for them to pick a game and start...`);
   } else if (m.t === 'full') {
     fStatus('That race already has two players.');
   } else if (m.t === 'start' && net.role === 'guest') {
     menus.hideAll();
-    startRace(menus.spec(), m.difficulty, m.grid, m.course);
+    startRace(menus.spec(), m.difficulty, m.grid, m.course, null, false, m.arena || null);
   }
 }
 
@@ -299,16 +304,17 @@ function friendLost() {
 function startFriendRace() {
   if (!net || !net.connected || !friendSpec) return;
   const hostSpec = menus.spec();
-  const ai = pickOpponents(hostSpec).filter((o) => o.driver.id !== friendSpec.driver.id).slice(0, 6);
+  const arena = friendPlay.mode === 'race' ? null : friendPlay.mode;
+  const ai = arena && !friendPlay.crowd ? [] : pickOpponents(hostSpec).filter((o) => o.driver.id !== friendSpec.driver.id).slice(0, 6);
   const guest = JSON.parse(JSON.stringify(friendSpec));
   if (guest.driver.name === hostSpec.driver.name) guest.driver.name += ' 2';
   const difficulty = menus.choice.difficulty;
   const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
   const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
-  const course = COURSES[menus.choice.course] ? menus.choice.course : 'broad';
-  net.send({ t: 'start', grid: guestGrid, difficulty, course });
+  const course = arena ? 'bowl' : COURSES[menus.choice.course] ? menus.choice.course : 'broad';
+  net.send({ t: 'start', grid: guestGrid, difficulty, course, arena });
   menus.hideAll();
-  startRace(hostSpec, difficulty, hostGrid, course);
+  startRace(hostSpec, difficulty, hostGrid, course, null, false, arena);
 }
 
 function friendResults() {
@@ -316,12 +322,32 @@ function friendResults() {
   if (!net || !net.connected) { again.disabled = true; again.textContent = 'Friend left'; return; }
   if (net.role === 'host') {
     again.disabled = false;
-    again.textContent = 'Race again';
+    again.textContent = friendPlay.mode === 'race' ? 'Race again' : 'Run it back';
     menus.onAgain = () => startFriendRace();
   } else {
     again.disabled = true;
     again.textContent = 'Waiting for host...';
   }
+}
+
+const FRIEND_MODES = [
+  ['race', '🏁 Race', 'Race the course you picked last'],
+  ['battle', '🥊 Battle', 'Points for hits and stomps in the Bowl'],
+  ['bigair', '🛹 Big Air', 'Trick contest in the Bowl'],
+];
+
+function renderFriendOpts() {
+  $id('f-host-opts').classList.remove('hidden');
+  const mg = $id('f-mode');
+  mg.innerHTML = '';
+  for (const [id, name, sub] of FRIEND_MODES) {
+    mg.appendChild(menus.card(name, sub, friendPlay.mode === id, () => { friendPlay.mode = id; renderFriendOpts(); }));
+  }
+  $id('f-crowd-wrap').classList.toggle('hidden', friendPlay.mode === 'race');
+  const cg = $id('f-crowd');
+  cg.innerHTML = '';
+  cg.appendChild(menus.card('1 vs 1', 'Just the two of you', !friendPlay.crowd, () => { friendPlay.crowd = false; renderFriendOpts(); }));
+  cg.appendChild(menus.card('Free-for-all', 'You two plus 6 computer drivers', friendPlay.crowd, () => { friendPlay.crowd = true; renderFriendOpts(); }));
 }
 
 $id('to-friend').addEventListener('click', () => {

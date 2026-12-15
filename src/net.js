@@ -7,6 +7,7 @@ import Peer from 'peerjs';
 import { ITEMS, LAPS } from './data.js';
 import { makeEntityMesh, animateFlock } from './race.js';
 import { animateJumper } from './jumpers.js';
+import { endArena, remotePoints } from './arena.js';
 
 const PREFIX = 'kobs-brotherly-shove-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O, so codes are easy to read out
@@ -149,7 +150,7 @@ export class Net {
       rk.courtT = m.court ? 1 : 0;
       rk.mesh.visible = !m.court;
       rk.lap = m.lap;
-      if (m.fin && !rk.finished) {
+      if (m.fin && !rk.finished && !race.arena) {
         rk.lap = LAPS + 1;
         race.finish(rk);
         // Their phone has gone to the results; a computer racer takes the wheel for the victory lap.
@@ -159,6 +160,15 @@ export class Net {
     }
     if (m.t === 'use' || m.t === 'tap') {
       if (rk && !rk.finished) race.tapItem(rk);
+      return true;
+    }
+    if (m.t === 'pts') {
+      if (rk && race.arena) remotePoints(race, rk, m);
+      return true;
+    }
+    if (m.t === 'stomp') {
+      const o = race.karts[m.idx];
+      if (rk && o && o !== rk && race.arena && race.state === 'racing') race.hit(o, rk, 'bounce', 1.3, 'stomp');
       return true;
     }
     if (m.t === 'drag') {
@@ -259,6 +269,7 @@ export class Net {
       c.trick ? c.trick.type : 0, c.trick ? r2(c.trick.t) : 0, c.place, c.lap,
       c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0) | (c.strutT > 0 ? 8 : 0),
       c.item || 0, c.itemUses, c.rollT > 0 ? 1 : 0, c.tokens, c.slowT > 0 ? 1 : 0, c.held || 0,
+      c.score || 0, c.bestTrick || 0,
     ]);
     const e = [];
     const p3 = (m) => [r2(m.position.x), r2(m.position.y), r2(m.position.z)];
@@ -275,9 +286,19 @@ export class Net {
   // ---------- Friend's phone: copy the host's world ----------
   applySnapshot(race, m) {
     const now = performance.now();
+    if (race.arena && m.st === 'finished') {
+      race.netFinished = true;
+      // Final scores first, then call time.
+      m.k.forEach((row, i) => { if (race.karts[i]) race.karts[i].score = row[20] || 0; });
+      endArena(race);
+    }
     m.k.forEach((row, i) => {
       const c = race.karts[i];
       if (!c) return;
+      if (race.arena) {
+        c.score = row[20] || 0;
+        c.bestTrick = row[21] || 0;
+      }
       const [x, y, z, h, spd, spin, dd, tr, tt, place, lap, fin, finT, flags, item, uses, rolling, tokens] = row;
       c.place = place;
       c.held = row[19] || null;

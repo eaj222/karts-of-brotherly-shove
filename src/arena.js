@@ -39,15 +39,21 @@ export function setupArena(race, mode) {
     if (race.arena === 'bigair' && cause !== 'stomp') return false;
     const shielded = target.shieldT > 0 || target.held;
     const ok = baseHit(target, by, kind, dur, cause);
-    if (ok && by && by !== target && !shielded && race.state === 'racing') {
+    if (ok && by && by !== target && !shielded && race.state === 'racing' && race.role !== 'guest') {
       addScore(race, by, cause === 'stomp' ? 5 : 3, cause === 'stomp' ? 'STOMP!' : 'HIT!');
     }
     return ok;
   };
 }
 
-export function addScore(race, k, pts, why) {
-  k.score = (k.score || 0) + pts;
+export function addScore(race, k, pts, why, best = 0) {
+  // On the friend's phone the host keeps score; just tell the host.
+  if (race.role === 'guest') {
+    if (k.isPlayer) race.net.send({ t: 'pts', n: pts, best });
+  } else {
+    k.score = (k.score || 0) + pts;
+    if (best) k.bestTrick = Math.max(k.bestTrick || 0, best);
+  }
   if (k.isPlayer) race.popup(`${why} +${pts}`, '#7dff7d', 'announcer');
 }
 
@@ -55,16 +61,27 @@ export function arenaTick(race, dt) {
   if (race.state !== 'racing') return;
   const left = race.arenaTime - race.raceTime;
   if (left <= 10 && !race.tenWarned) { race.tenWarned = true; race.hud.countdown('10 SECONDS!'); }
-  if (left <= 0) {
-    race.state = 'finished';
-    for (const k of race.karts) { k.finished = true; k.finishTime = race.raceTime; }
-    race.sound.bell();
-    setTimeout(() => race.sound.bell(), 450);
-    const top = [...race.karts].sort((a, b) => b.score - a.score)[0];
-    race.hud.countdown(top.isPlayer ? 'YOU WIN!' : 'TIME!');
-    race.radio(['Big Sal', `That's time! ${top.name} takes it with ${top.score} points!`]);
-    race.finishAt = race.time + 3.2;
-  }
+  // The friend's phone waits for the host to call time (with a fallback).
+  if (left <= 0 && (race.role !== 'guest' || race.netFinished || left < -5)) endArena(race);
+}
+
+export function endArena(race) {
+  if (race.state !== 'racing') return;
+  race.state = 'finished';
+  for (const k of race.karts) { k.finished = true; k.finishTime = race.raceTime; }
+  race.sound.bell();
+  setTimeout(() => race.sound.bell(), 450);
+  const top = [...race.karts].sort((a, b) => b.score - a.score)[0];
+  race.hud.countdown(top.isPlayer ? 'YOU WIN!' : 'TIME!');
+  race.radio(['Big Sal', `That's time! ${top.name} takes it with ${top.score} points!`]);
+  race.finishAt = race.time + 3.2;
+}
+
+// Host: points the friend's phone earned on its own (tricks).
+export function remotePoints(race, k, m) {
+  if (race.state !== 'racing') return;
+  k.score = (k.score || 0) + Math.max(0, Math.min(2000, Number(m.n) || 0));
+  k.bestTrick = Math.max(k.bestTrick || 0, Number(m.best) || 0);
 }
 
 // Called every frame for each kart after it moves. Handles walls, launch
@@ -159,6 +176,13 @@ export function arenaLand(race, k) {
   for (const o of race.karts) {
     if (o === k) continue;
     if ((o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 3.8 * 3.8 && Math.abs(o.y - k.y) < 2.5) {
+      if (race.role === 'guest') {
+        if (o.courtT > 0 || o.finished) continue;
+        race.net.send({ t: 'stomp', idx: o.index });
+        race.popup('STOMP! +5', '#7dff7d', 'announcer');
+        race.hud.feed(`${o.name}: “${pick(ARENA_LINES.stomp)}”`);
+        continue;
+      }
       if (race.hit(o, k, 'bounce', 1.3, 'stomp') && k.isPlayer) race.hud.feed(`${o.name}: “${pick(ARENA_LINES.stomp)}”`);
     }
   }
@@ -198,8 +222,11 @@ export function arenaTricks(race, k) {
   const total = done.length ? pts + airPts + (k.launchPad ? 5 : 0) : airPts > 6 ? airPts : 0;
   k.launchPad = false;
   if (total > 0) {
-    k.score += total;
-    k.bestTrick = Math.max(k.bestTrick || 0, total);
+    if (race.role === 'guest') race.net.send({ t: 'pts', n: total, best: total });
+    else {
+      k.score += total;
+      k.bestTrick = Math.max(k.bestTrick || 0, total);
+    }
     if (done.length) race.boost(k, 0.6);
     if (k.isPlayer) {
       const label = done.length ? `${combo > 1 ? `${combo}-TRICK COMBO! ` : ''}+${total}` : `Big air +${total}`;

@@ -301,6 +301,7 @@ export class Race {
     this.collideKarts();
     if (this.role === 'guest') {
       this.net.mirrorWorld(dt);
+      if (this.arena) arenaTick(this, dt);
     } else {
       this.updateProjectiles(dt);
       this.updateTraps(dt);
