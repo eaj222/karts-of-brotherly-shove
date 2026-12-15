@@ -37,7 +37,9 @@ Very rarely (humans only, once per race) an item box gives you **The Snowball**.
 | Gas / brake | Up/W, Down/S | Auto-gas is on by default, BRAKE button |
 | Drift (hold, release for boost) | Space | DRIFT |
 | Air trick (tap while flying off a jump; hold ← → to roll, brake to backflip) | Space | DRIFT |
-| Use item | E or Shift | ITEM |
+| Use item (tap) | E or Shift | ITEM |
+| Drag item behind as a shield (hold), then tap to throw it | hold E | hold ITEM |
+| Look behind (hold) | C or R | 👀 |
 | Pause | P or Esc | II button |
 
 Gamepads work too.

@@ -137,6 +137,8 @@ export class Hud {
     $('#hud-mph').textContent = mph;
     $('#hud-speed').classList.toggle('hunos', mph >= 100);
     $('#hud-tokens').textContent = `🪙 ${p.tokens}`;
+    const held = p.held ? `Behind: ${ITEMS[p.held].icon}` : '';
+    if (this.heldText !== held) { this.heldText = held; $('#hud-held').textContent = held; }
     if (this.lastTokens == null) this.lastTokens = p.tokens;
     if (p.tokens !== this.lastTokens) {
       const up = p.tokens > this.lastTokens;

@@ -8,6 +8,9 @@ import { Particles } from './particles.js';
 import { customVoice } from './audio.js';
 import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA } from './data.js';
 
+// Items you can drag behind your kart as a shield.
+const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard']);
+
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const wrapAngle = (a) => {
@@ -318,11 +321,8 @@ export class Race {
         if (k.isPlayer) this.sound.pickup();
       }
     }
-    if (c.item && k.item && k.rollT <= 0 && !k.finished) {
-      if (this.role === 'guest') {
-        if (!(k.itemLockT > this.time)) { this.net.send({ t: 'use' }); k.itemLockT = this.time + 0.4; k.item = null; }
-      } else this.useItem(k);
-    }
+    if ('itemDown' in c) this.playerItem(k, c);
+    else if (c.item && k.item && k.rollT <= 0 && !k.finished) this.requestItem(k, 'tap');
 
     let top = (k.top + k.tokens * 0.3) * k.aiTopMul;
     if (k.boostT > 0) {
@@ -922,6 +922,63 @@ export class Race {
   }
 
   // ---------- Items ----------
+  // Tap ITEM to use it. Hold ITEM to drag a throwable item behind you as a
+  // shield, which frees the item slot to grab another one.
+  playerItem(k, c) {
+    const down = c.itemDown;
+    if (down && !k.itemWasDown) { k.itemPressAt = this.time; k.dragDone = false; }
+    if (down && !k.dragDone && this.time - k.itemPressAt > 0.35) {
+      k.dragDone = true;
+      this.requestItem(k, 'drag');
+    }
+    if (!down && k.itemWasDown && !k.dragDone) this.requestItem(k, 'tap');
+    k.itemWasDown = down;
+  }
+
+  requestItem(k, action) {
+    if (k.finished) return;
+    if (this.role === 'guest') {
+      if (!(k.itemLockT > this.time) && (k.item || k.held)) {
+        this.net.send({ t: action });
+        k.itemLockT = this.time + 0.3;
+      }
+      return;
+    }
+    if (action === 'drag') this.dragItem(k);
+    else this.tapItem(k);
+  }
+
+  tapItem(k) {
+    if (k.item && k.rollT <= 0) this.useItem(k);
+    else if (k.held) this.fireHeld(k);
+  }
+
+  dragItem(k) {
+    if (!k.item || k.rollT > 0) { if (k.held) this.fireHeld(k); return; }
+    if (k.held || !DRAGGABLE.has(k.item)) { this.useItem(k); return; }
+    k.held = k.item;
+    k.itemUses--;
+    if (k.itemUses <= 0) k.item = null;
+    if (k.isPlayer) {
+      this.sound.blip(420, 0.08, 'triangle', 0.12);
+      if (!this.dragTipShown) {
+        this.dragTipShown = true;
+        this.hud.feed('Dragging it behind you! It blocks one hit. Tap ITEM to throw it.');
+      }
+    }
+  }
+
+  fireHeld(k) {
+    const type = k.held;
+    if (!type) return;
+    k.held = null;
+    const keep = [k.item, k.itemUses];
+    k.item = type;
+    k.itemUses = 1;
+    this.useItem(k);
+    [k.item, k.itemUses] = keep;
+  }
+
   useItem(k) {
     const type = k.item;
     const tr = this.track;
@@ -944,9 +1001,20 @@ export class Race {
         this.projectiles.push({ id: this.nextEnt++, type, owner: k, mesh: m, s: k.s + 2, lat: k.lat, v: Math.max(k.speed, 10) + 24, t: 0 });
         break;
       }
-      case 'balloon':
-        this.lob(k, k.s + 30, k.lat, 'balloon', 6, 1.2);
+      case 'balloon': {
+        // Aims at the closest kart ahead, leading it a little.
+        let tgt = null;
+        let best = 1e9;
+        for (const o of this.karts) {
+          if (o === k || o.courtT > 0 || o.finished) continue;
+          const g = this.gap(k, o);
+          if (g > 4 && g < 75 && g < best) { best = g; tgt = o; }
+        }
+        if (tgt) this.lob(k, tgt.s + Math.max(tgt.speed, 0) * 0.85, tgt.lat, 'balloon', 6.5, 1.4);
+        else this.lob(k, k.s + 30, k.lat, 'balloon', 6.5, 1.4);
+        if (k.isPlayer && tgt) this.hud.feed(`Wooder balloon locked on ${tgt.name}!`);
         break;
+      }
       case 'battery':
         [-12, -18, -24].forEach((d, i) => this.lob(k, k.s + d, k.lat + (i - 1) * 3, 'battery', 2.8, 0.7));
         if (k.isPlayer) this.popup('Batteries away!', '#ffffff');
@@ -1005,6 +1073,16 @@ export class Race {
 
   hit(target, by, kind, dur, cause) {
     if (target.courtT > 0 || target.invulnT > 0 || target.finished) return false;
+    if (target.held && kind !== 'slow') {
+      // The item you're dragging takes the hit instead of you.
+      const name = ITEMS[target.held].name;
+      target.held = null;
+      target.invulnT = 0.6;
+      this.particles.emit(target.x, target.y + 0.8, target.z, 16, { color: '#ffffff', speed: 5, up: 3, life: 0.5 });
+      this.sound.blip(300, 0.1, 'square', 0.1);
+      if (target.isPlayer) this.popup(`Your ${name} took the hit!`, '#cccccc');
+      return true;
+    }
     if (target.isRemote && !(target.shieldT > 0)) {
       target.invulnT = (dur || 2.8) + 0.4;
       this.net.send({ t: 'hit', kind, dur, cause, by: by ? by.index : -1 });
@@ -1070,7 +1148,15 @@ export class Race {
           done = true;
           const isB = pr.type === 'balloon';
           this.particles.emit(x, 0.5, z, isB ? 50 : 14, { color: isB ? '#7fd6ff' : '#dddddd', speed: isB ? 12 : 6, up: isB ? 5 : 3, life: 0.7, spread: isB ? 3 : 1 });
-          if (isB) { this.sound.splash(); this.event({ fx: 'splash', x, z }); }
+          if (isB) {
+            this.sound.splash();
+            this.event({ fx: 'splash', x, z });
+            // Leaves a slippery puddle for a few seconds.
+            const pm = makeEntityMesh('t:puddle');
+            pm.position.set(x, 0.07, z);
+            this.scene.add(pm);
+            this.traps.push({ id: this.nextEnt++, type: 'puddle', mesh: pm, x, z, owner: pr.owner, life: 6, armed: 0.3 });
+          }
           for (const k of this.karts) {
             if (k === pr.owner) continue;
             if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin, pr.type);
@@ -1142,7 +1228,9 @@ export class Race {
         for (const k of this.karts) {
           if ((k.x - tp.x) ** 2 + (k.z - tp.z) ** 2 < 2.2 * 2.2 && k.y < 0.6 && k.hitCooldown <= 0) {
             k.hitCooldown = 0.8;
-            if (tp.type === 'pothole') {
+            if (tp.type === 'puddle') {
+              if (tp.owner !== k) this.hit(k, tp.owner, 'spin', 0.7, 'balloon');
+            } else if (tp.type === 'pothole') {
               this.hit(k, tp.owner === k ? null : tp.owner, 'bounce', 0.6, 'pothole');
             } else {
               if (this.hit(k, tp.owner === k ? null : tp.owner, 'spin', 1.2, 'mustard')) gone = true;
@@ -1230,6 +1318,15 @@ export class Race {
       if (k.invulnT > 0 && k.courtT <= 0) m.visible = Math.floor(this.time * 14) % 2 === 0;
       else if (k.courtT <= 0) m.visible = true;
       if (k.lid && k.shieldT <= 0) { m.remove(k.lid); k.lid = null; }
+      if ((k.held || null) !== (k.heldShown || null)) {
+        if (k.heldMesh) m.remove(k.heldMesh);
+        k.heldMesh = k.held ? makeHeldMesh(k.held) : null;
+        if (k.heldMesh) m.add(k.heldMesh);
+        k.heldShown = k.held || null;
+      }
+      if (k.heldMesh) {
+        k.heldMesh.position.set(Math.sin(this.time * 5) * 0.15, 0.55 + Math.abs(Math.sin(this.time * 9)) * 0.12, -2.1);
+      }
     }
   }
 
@@ -1250,8 +1347,16 @@ export class Race {
     const fx = Math.sin(p.heading);
     const fz = Math.cos(p.heading);
     const back = p.boostT > 0 ? 9 : 8;
-    const want = new THREE.Vector3(p.x - fx * back, Math.max(p.y, -2) + 3.6, p.z - fz * back);
-    const look = new THREE.Vector3(p.x + fx * 5, Math.max(p.y, -2) + 1.2, p.z + fz * 5);
+    const behind = this.input.lookBack;
+    const dir = behind ? -1 : 1;
+    const want = new THREE.Vector3(p.x - fx * back * dir, Math.max(p.y, -2) + 3.6, p.z - fz * back * dir);
+    const look = new THREE.Vector3(p.x + fx * 5 * dir, Math.max(p.y, -2) + 1.2, p.z + fz * 5 * dir);
+    if (behind !== this.wasLookingBack) {
+      // Swing straight round instead of sliding through the kart.
+      this.wasLookingBack = behind;
+      this.camPos.copy(want);
+      this.camLook.copy(look);
+    }
     const a = 1 - Math.exp(-dt * 7);
     this.camPos.lerp(want, a);
     this.camLook.lerp(look, 1 - Math.exp(-dt * 10));
@@ -1295,6 +1400,11 @@ export function makeEntityMesh(kind) {
       m.rotation.x = -Math.PI / 2;
       return m;
     }
+    case 't:puddle': {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(2.6, 20), new THREE.MeshLambertMaterial({ color: '#4fb3ff', transparent: true, opacity: 0.75 }));
+      m.rotation.x = -Math.PI / 2;
+      return m;
+    }
     case 'f': return buildPigeonFlock();
     default: return new THREE.Group();
   }
@@ -1305,4 +1415,21 @@ export function animateFlock(m, time) {
     p.position.y = Math.sin(time * 9 + p.userData.phase) * 0.4 + 0.5;
     p.children.forEach((w) => { if (w.userData.side) w.rotation.z = Math.sin(time * 30 + p.userData.phase) * 0.8 * w.userData.side; });
   });
+}
+
+// What an item looks like while you drag it behind your kart.
+function makeHeldMesh(type) {
+  if (type === 'pretzel' || type === 'balloon' || type === 'battery') return makeEntityMesh('p:' + type);
+  if (type === 'mustard') {
+    const g = new THREE.Group();
+    const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.7, 12), mat('#f2c230'));
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.3, 10), mat('#d9452b'));
+    tip.position.y = 0.5;
+    g.add(bottle, tip);
+    return g;
+  }
+  // Pothole: a manhole cover on its side.
+  const cover = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 16), mat('#4a4a4a'));
+  cover.rotation.x = Math.PI / 2;
+  return cover;
 }

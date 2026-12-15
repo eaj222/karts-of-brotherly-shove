@@ -2,8 +2,9 @@
 export class Input {
   constructor() {
     this.keys = new Set();
-    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false };
+    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false, look: false };
     this.itemPressed = false;
+    this.lookBack = false;
     this.pausePressed = false;
     this.isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
@@ -26,7 +27,7 @@ export class Input {
     this.layout = layout;
     this.joy = 0;
     this.counts = {};
-    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false };
+    this.touch = { left: false, right: false, gas: false, brake: false, drift: false, item: false, look: false };
     if (layout === 'joystick') {
       root.innerHTML = `
         <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div></div>
@@ -50,6 +51,7 @@ export class Input {
           <button data-touch="right" class="tsteer">▶</button>
         </div>`;
     }
+    root.insertAdjacentHTML('beforeend', '<button data-touch="look" class="tlook" aria-label="Look behind">👀</button>');
     root.className = `layout-${layout}`;
     root.querySelectorAll('[data-touch]').forEach((el) => {
       const name = el.dataset.touch;
@@ -139,6 +141,7 @@ export class Input {
       const itemBtn = p.buttons[2]?.pressed || p.buttons[1]?.pressed;
       if (itemBtn && !this._padItem) this.itemPressed = true;
       this._padItem = itemBtn;
+      this._padLook = p.buttons[3]?.pressed;
       if (p.buttons[9]?.pressed && !this._padPause) this.pausePressed = true;
       this._padPause = p.buttons[9]?.pressed;
     }
@@ -146,7 +149,11 @@ export class Input {
     if (autoGas && !brake) gas = true;
     const item = this.itemPressed;
     this.itemPressed = false;
-    return { steer, gas, brake, drift, item };
+    // Held state too, so a long press can drag an item behind the kart.
+    let itemDown = k.has('KeyE') || k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyF') || this.touch.item || !!this._padItem;
+    if (item) itemDown = true;
+    this.lookBack = k.has('KeyC') || k.has('KeyR') || this.touch.look || !!this._padLook;
+    return { steer, gas, brake, drift, item, itemDown };
   }
 
   consumePause() {

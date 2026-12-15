@@ -157,8 +157,12 @@ export class Net {
       }
       return true;
     }
-    if (m.t === 'use') {
-      if (rk && rk.item && rk.rollT <= 0 && !rk.finished) race.useItem(rk);
+    if (m.t === 'use' || m.t === 'tap') {
+      if (rk && !rk.finished) race.tapItem(rk);
+      return true;
+    }
+    if (m.t === 'drag') {
+      if (rk && !rk.finished) race.dragItem(rk);
       return true;
     }
     return false;
@@ -252,7 +256,7 @@ export class Net {
       r2(c.x), r2(c.y), r2(c.z), r2(c.heading), r2(c.speed), r2(c.spinAngle), c.driftDir,
       c.trick ? c.trick.type : 0, c.trick ? r2(c.trick.t) : 0, c.place, c.lap,
       c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0),
-      c.item || 0, c.itemUses, c.rollT > 0 ? 1 : 0, c.tokens, c.slowT > 0 ? 1 : 0,
+      c.item || 0, c.itemUses, c.rollT > 0 ? 1 : 0, c.tokens, c.slowT > 0 ? 1 : 0, c.held || 0,
     ]);
     const e = [];
     const p3 = (m) => [r2(m.position.x), r2(m.position.y), r2(m.position.z)];
@@ -274,6 +278,7 @@ export class Net {
       if (!c) return;
       const [x, y, z, h, spd, spin, dd, tr, tt, place, lap, fin, finT, flags, item, uses, rolling, tokens] = row;
       c.place = place;
+      c.held = row[19] || null;
       if (c.isPlayer) {
         if (!(c.itemLockT > race.time)) {
           const had = c.item;

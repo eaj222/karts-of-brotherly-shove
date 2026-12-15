@@ -131,6 +131,8 @@ tr.friend td { background: #3fd0ff44; font-weight: 800; }
 #hud-item.rolling #hud-item-icon { animation: roll 0.1s infinite; }
 @keyframes roll { 50% { transform: translateY(-6px) scale(0.85); } }
 #hud-tokens { margin-top: 6px; font-size: 18px; }
+#hud-held { margin-top: 2px; font-size: 14px; }
+.tlook { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(160px + env(safe-area-inset-right)); width: 52px; height: 42px; border-radius: 12px; font-size: 22px !important; }
 #hud-coinbar { display: flex; gap: 2px; justify-content: center; margin-top: 3px; }
 #hud-coinbar i { width: 5px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); border: 1px solid #0008; }
 #hud-coinbar i.on { background: var(--gold); }
@@ -160,7 +162,7 @@ tr.friend td { background: #3fd0ff44; font-weight: 800; }
 #hud-mph { font-size: 36px; }
 #hud-speed.hunos #hud-mph { color: var(--gold); }
 #hud-map { position: absolute; right: calc(10px + env(safe-area-inset-right)); bottom: calc(10px + env(safe-area-inset-bottom)); width: 120px; height: 120px; opacity: 0.9; }
-body.touch #hud-map { bottom: auto; right: auto; left: calc(12px + env(safe-area-inset-left)); top: calc(96px + env(safe-area-inset-top)); width: 76px; height: 76px; }
+body.touch #hud-map { bottom: auto; right: auto; left: calc(118px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); width: 78px; height: 78px; }
 
 #touch { position: absolute; inset: 0; pointer-events: none; }
 #touch button { pointer-events: auto; touch-action: none; opacity: 0.88; background: rgba(255, 255, 255, 0.85); font-size: 16px; padding: 4px; }
