@@ -199,6 +199,8 @@ export const WIPEOUT_BY = {
   barrel: ['Hot! Hot barrel!', 'Watch the barrel fire, jawn!'],
   stall: ['Sorry about the peppers!', 'Knocked over the lemons!'],
   fountain: ['Fountain got me! I\'m drippin\'!', 'Who turned the fountain on the street?!', 'Free car wash, I guess!'],
+  geese: ['Geese! Why is it always geese?!', 'That goose looked me dead in the eye!', 'Honk if you hate geese!'],
+  boathouse: ['Who parked a boathouse there?!'],
   cone: ['Cones! On a race day?!', 'PennDOT strikes again!', 'Who leaves cones in the lane?!'],
   snowball: ['Snowball to the face!', 'Who\'s throwin\' snowballs in this town?!'],
   trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],

@@ -79,6 +79,35 @@ export const COURSES = {
     cones: [[-257, 170, 4], [-254, 30, -4], [-244, -120, 3]],
     scenery: 'parkway',
   },
+  boathouse: {
+    id: 'boathouse',
+    name: 'Boathouse Row at Night',
+    blurb: 'Kelly Drive by night past the boathouses all lit up, over the river and back. Mind the geese.',
+    ctrl: [
+      [0, -280], [0, -150], [5, 0], [0, 150], [-5, 260], [20, 325],
+      [60, 345], [90, 349], [120, 345], [160, 328], [186, 270],
+      [190, 150], [184, 0], [192, -150], [186, -260], [160, -322],
+      [120, -345], [90, -349], [60, -345], [22, -322],
+    ],
+    roadHalf: 9,
+    wall: 16,
+    ramp: null,
+    wash: null,
+    night: true,
+    noHomes: true,
+    noTerrain: true,
+    // Humped bridges over the river.
+    hills: [[32, 334, 0], [90, 349, 4.5], [150, 334, 0], [150, -334, 0], [90, -349, 4.5], [32, -334, 0]],
+    riverBand: [40, 140],
+    boathouses: [-230, 200],
+    geese: [[2, 60], [188, -60], [186, 200]],
+    kickers: [[190, 90]],
+    pickupRows: [[0, -200], [2, 100], [90, 349], [188, 30], [90, -349]],
+    coinLines: [[0, -60, 4], [-3, 200, -4], [175, 300, 0], [186, -100, -4], [140, -338, 0]],
+    extraPads: [[0, -120, 0]],
+    cones: [[2, -20, -4], [189, -200, 4]],
+    scenery: 'boathouse',
+  },
 };
 
-export const COURSE_ORDER = ['broad', 'market', 'parkway'];
+export const COURSE_ORDER = ['broad', 'market', 'parkway', 'boathouse'];

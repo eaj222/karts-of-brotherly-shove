@@ -9,6 +9,7 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 - **Broad Street Run**: north up Broad Street past double-parked cars, a lap around City Hall, then south through the Suds & Shine car wash and over the subway-construction jump.
 - **Italian Market Mayhem**: a tight run down 9th Street between the produce stalls and awnings, under string lights. Watch for crates tumbling across the street, barrel fires, and the crate jump. Pick the course on the kart screen.
 - **Parkway Climb**: up the flag-lined Parkway, past the big fountain (its jets arc over the road, so time it), then straight up the museum steps, around the hilltop and down to the river drive past the old Water Works. Watch for cones. Hit the boost pads before the steps to fly up them.
+- **Boathouse Row at Night**: Kelly Drive under the stars, past the boathouses traced in lights, over a humped stone bridge, down the far river drive and back over a second bridge. Rowing crews on the water, the skyline glowing downriver, and geese that cross whenever they feel like it.
 - **Liberty Bell start**: the bell rings three times. Hit the gas right on the third ring for a rocket start. Too early and you stall.
 - **Stadium Court**: fall in the pit or stay off the road too long and the judge gives you two seconds.
 - **Betsy Ross** waves a 13-star flag at the finish line.

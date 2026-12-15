@@ -120,7 +120,7 @@ export class Track {
           if (d < inner) {
             // Sink the grass a little under the steps so it can't poke through.
             if (d < nearD[c2]) { nearD[c2] = d; nearH[c2] = h - (onSt ? 0.7 : 0); }
-          } else if (h > 0) {
+          } else if (h > 0 && !c.noTerrain) {
             let u = 1 - (d - inner) / (R - inner);
             u = u * u * (3 - 2 * u);
             far[c2] = Math.max(far[c2], h * u);
@@ -128,7 +128,7 @@ export class Track {
         }
       }
     }
-    for (const [mx, mz, mr, mh] of c.mounds || []) {
+    for (const [mx, mz, mr, mh] of c.noTerrain ? [] : c.mounds || []) {
       for (let gz = 0; gz < nz; gz++) {
         for (let gx = 0; gx < nx; gx++) {
           const d = Math.hypot(x0 + gx * CELL - mx, z0 + gz * CELL - mz);
@@ -286,19 +286,25 @@ export class Track {
   // ---------- Scene ----------
   build(scene, { pretty = true, touch = false } = {}) {
     this.pretty = pretty;
-    // Soft sky gradient with a hint of afternoon haze.
+    const night = !!this.course.night;
+    this.night = night;
+    // Soft sky gradient with a hint of afternoon haze (or a deep night sky).
     scene.background = canvasTexture(4, 256, (g, w, h) => {
       const grad = g.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, '#3f8fd6');
-      grad.addColorStop(0.55, '#9fd3f0');
-      grad.addColorStop(0.75, '#ffe7c4');
-      grad.addColorStop(1, '#ffe7c4');
+      const stops = night
+        ? [[0, '#050a1f'], [0.55, '#14204a'], [0.75, '#3a2f5e'], [1, '#3a2f5e']]
+        : [[0, '#3f8fd6'], [0.55, '#9fd3f0'], [0.75, '#ffe7c4'], [1, '#ffe7c4']];
+      stops.forEach(([a, col]) => grad.addColorStop(a, col));
       g.fillStyle = grad;
       g.fillRect(0, 0, w, h);
     });
-    scene.fog = new THREE.Fog('#d9e6ec', 160, 560);
-    scene.add(new THREE.HemisphereLight('#dff1ff', '#7a6a55', pretty ? 1.15 : 1.7));
-    const sun = new THREE.DirectionalLight('#fff0d6', pretty ? 2.6 : 2.0);
+    scene.fog = night ? new THREE.Fog('#1c1d3d', 120, 480) : new THREE.Fog('#d9e6ec', 160, 560);
+    scene.add(night
+      ? new THREE.HemisphereLight('#8ea4ff', '#2a2433', pretty ? 0.75 : 1.05)
+      : new THREE.HemisphereLight('#dff1ff', '#7a6a55', pretty ? 1.15 : 1.7));
+    const sun = night
+      ? new THREE.DirectionalLight('#b9c8ff', pretty ? 1.4 : 1.1)
+      : new THREE.DirectionalLight('#fff0d6', pretty ? 2.6 : 2.0);
     sun.position.set(-120, 200, 80);
     scene.add(sun, sun.target);
     this.sun = sun;
@@ -325,7 +331,7 @@ export class Track {
     if (c.ramp) this.buildPit(scene);
     if (c.market) this.buildMarket(scene);
     this.buildKickers(scene);
-    this.buildRowhomes(scene);
+    if (!c.noHomes) this.buildRowhomes(scene);
     this.buildLamps(scene);
     this.buildTrees(scene);
     if (c.medianCars) this.buildMedianCars(scene);
@@ -334,6 +340,8 @@ export class Track {
     if (c.barrels) this.buildBarrels(scene);
     if (c.crates) this.buildCrates(scene);
     if (c.scenery === 'parkway') this.buildParkway(scene);
+    if (c.scenery === 'boathouse') this.buildBoathouseRow(scene);
+    if (c.geese) this.buildGeese(scene);
     if (c.cones) this.buildCones(scene);
     this.buildPads(scene);
     this.placePickups(scene);
@@ -357,6 +365,7 @@ export class Track {
   }
 
   buildSky(scene) {
+    if (this.night) { this.buildNightSky(scene); return; }
     const sunDisk = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: '#fff6d8', fog: false }));
     sunDisk.position.set(-520, 420, 300);
     sunDisk.lookAt(0, 0, 0);
@@ -390,6 +399,63 @@ export class Track {
 
   // Bake every non-moving mesh into one mesh per material, so phones
   // draw the city in a few dozen calls instead of hundreds.
+  // Moon, stars and a lit-up city skyline down the river.
+  buildNightSky(scene) {
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(22, 32), new THREE.MeshBasicMaterial({ color: '#f4f1dc', fog: false }));
+    moon.position.set(-420, 300, 380);
+    moon.lookAt(0, 0, 0);
+    const halo = new THREE.Mesh(new THREE.CircleGeometry(48, 32), new THREE.MeshBasicMaterial({ color: '#8f9ad8', transparent: true, opacity: 0.18, fog: false }));
+    halo.position.copy(moon.position).multiplyScalar(1.01);
+    halo.lookAt(0, 0, 0);
+    const pos = [];
+    for (let i = 0; i < 700; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const e = 0.12 + Math.random() * 1.3;
+      const r = 900;
+      pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: '#ffffff', size: 2, sizeAttenuation: false, fog: false }));
+    for (const o of [moon, halo, stars]) {
+      o.userData.dynamic = true;
+      o.userData.lifted = true;
+      o.userData.noShadow = true;
+      scene.add(o);
+    }
+    // Skyline: towers with lit windows, far off to the south.
+    const winTex = canvasTexture(64, 128, (g, w, h) => {
+      g.fillStyle = '#10142a';
+      g.fillRect(0, 0, w, h);
+      for (let y = 4; y < h; y += 8) {
+        for (let x = 4; x < w; x += 8) {
+          if (Math.random() < 0.45) {
+            g.fillStyle = Math.random() < 0.8 ? '#ffd88a' : '#9fd3ff';
+            g.fillRect(x, y, 4, 5);
+          }
+        }
+      }
+    });
+    winTex.wrapS = winTex.wrapT = THREE.RepeatWrapping;
+    const towerMat = new THREE.MeshBasicMaterial({ map: winTex, fog: false });
+    const city = new THREE.Group();
+    for (let i = 0; i < 22; i++) {
+      const h = 40 + Math.random() * 120 + (i === 9 || i === 12 ? 90 : 0);
+      const w = 18 + Math.random() * 22;
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), towerMat);
+      tower.position.set(-260 + i * 30 + Math.random() * 10, h / 2, -720 - Math.random() * 120);
+      city.add(tower);
+      if (h > 170) {
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(4, 30, 4), new THREE.MeshBasicMaterial({ color: '#7fb4ff', fog: false }));
+        spire.position.set(tower.position.x, h + 15, tower.position.z);
+        city.add(spire);
+      }
+    }
+    city.userData.dynamic = true;
+    city.userData.lifted = true;
+    scene.add(city);
+  }
+
   mergeStatic(scene) {
     scene.updateMatrixWorld(true);
     const groups = new Map();
@@ -440,7 +506,7 @@ export class Track {
     ground.userData.lifted = true;
     scene.add(ground);
     const m = this.hmap;
-    if (m) {
+    if (m && !this.course.noTerrain) {
       // Grassy hills where the land rises.
       const pos = [];
       const idx = [];
@@ -1003,7 +1069,7 @@ export class Track {
     const poles = new THREE.InstancedMesh(pole, mat('#2b2b2b'), spots.length);
     const head = new THREE.SphereGeometry(0.45, 8, 6);
     head.translate(0, 7.2, 0);
-    const heads = new THREE.InstancedMesh(head, mat('#fff6cc', { emissive: '#665c33' }), spots.length);
+    const heads = new THREE.InstancedMesh(head, mat('#fff6cc', { emissive: this.night ? '#ffd27a' : '#665c33' }), spots.length);
     const m4 = new THREE.Matrix4();
     spots.forEach((p, i) => {
       m4.makeTranslation(p.x, 0, p.z);
@@ -1011,6 +1077,30 @@ export class Track {
       heads.setMatrixAt(i, m4);
     });
     scene.add(poles, heads);
+    if (this.night) {
+      // Soft glow around each lamp and a warm pool of light on the road.
+      const glowPos = [];
+      spots.forEach((p) => glowPos.push(p.x, 7.2 + this.hAt(p.x, p.z), p.z));
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(glowPos, 3));
+      const glow = new THREE.Points(gg, new THREE.PointsMaterial({ map: dotTexture(), color: '#ffcf7a', size: 5, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+      glow.userData.lifted = true;
+      glow.userData.dynamic = true;
+      scene.add(glow);
+      const poolTex = dotTexture();
+      const poolMat = new THREE.MeshBasicMaterial({ map: poolTex, color: '#ffcf7a', transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending });
+      for (const p of spots) {
+        const pool = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), poolMat);
+        pool.rotation.x = -Math.PI / 2;
+        const s = this.nearest(p.x, p.z, -1);
+        const q = this.point(s.s, s.lat * 0.55);
+        pool.position.set(q.x, 0.08 + this.hill(s.s), q.z);
+        pool.userData.lifted = true;
+        pool.userData.dynamic = true;
+        pool.userData.noShadow = true;
+        scene.add(pool);
+      }
+    }
   }
 
   buildTrees(scene) {
@@ -1022,6 +1112,8 @@ export class Track {
         const lat = sd * (this.wall - 3);
         const p = this.point(s, lat);
         if (Math.hypot(p.x - this.hallCenter.x, p.z - this.hallCenter.y) < 75) continue;
+        const rb = this.course.riverBand;
+        if (rb && p.x > rb[0] - 8 && p.x < rb[1] + 8) continue;
         spots.push(p);
         this.obstacles.push({ x: p.x, z: p.z, r: 0.5, kind: 'tree' });
       }
@@ -1505,6 +1597,208 @@ export class Track {
       g.rotation.y = Math.PI / 2;
       scene.add(g);
     }
+  }
+
+  // Boathouse Row: the river, two humped bridges, and the boathouses with
+  // their roofs traced in lights.
+  buildBoathouseRow(scene) {
+    const c = this.course;
+    const [r0, r1] = c.riverBand;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(r1 - r0 + 20, 1600), new THREE.MeshLambertMaterial({ color: '#142a4a', emissive: '#0a1530' }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set((r0 + r1) / 2, 0.03, 0);
+    water.userData.lifted = true;
+    scene.add(water);
+    // Bridges: arches and piers under the deck, stone parapets on top.
+    const stone = mat('#8a8070');
+    for (let s = 0; s < this.length; s += 6) {
+      const f = this.frame(s);
+      if (f.x < r0 - 6 || f.x > r1 + 6) continue;
+      const h = this.hill(s);
+      const yaw = Math.atan2(f.tx, f.tz);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry((this.wall + 2.5) * 2, 1.4, 6.3), stone);
+      deck.position.set(f.x, h - 0.8, f.z);
+      deck.rotation.y = yaw;
+      deck.userData.lifted = true;
+      scene.add(deck);
+      for (const sd of [-1, 1]) {
+        const lat = sd * (this.wall + 2.2);
+        const par = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.3, 6.3), mat('#a89c88'));
+        par.position.set(f.x + f.nx * lat, h + 0.6, f.z + f.nz * lat);
+        par.rotation.y = yaw;
+        par.userData.lifted = true;
+        scene.add(par);
+      }
+      if (Math.round(s / 6) % 4 === 0) {
+        const pier = new THREE.Mesh(new THREE.BoxGeometry((this.wall + 2) * 2, Math.max(0.5, h), 2.2), stone);
+        pier.position.set(f.x, Math.max(0.5, h) / 2 - 1, f.z);
+        pier.rotation.y = yaw;
+        pier.userData.lifted = true;
+        scene.add(pier);
+      }
+    }
+    // The boathouses, on the bank between Kelly Drive and the water.
+    const [z0, z1] = c.boathouses;
+    const lightPos = [];
+    const walls = ['#e8dcc4', '#d9c9a8', '#c9b48e', '#efe6d4', '#b99a7a'];
+    const roofs = ['#5a3a2a', '#3f4a5a', '#6a2a2a', '#4a4a3a'];
+    const glowMat = new THREE.MeshBasicMaterial({ color: '#ffe2a0', transparent: true, opacity: 0.28, depthWrite: false, blending: THREE.AdditiveBlending });
+    let z = z0;
+    let n = 0;
+    while (z < z1) {
+      const len = 16 + ((n * 7) % 3) * 5;
+      const dep = 13 + (n % 3) * 2;
+      const h = 6 + (n % 4) * 1.4;
+      const cz = z + len / 2;
+      const s = this.nearest(0, cz, -1);
+      const f = this.frame(s.s);
+      const cx = f.x + this.wall + 3 + dep / 2;
+      const g = new THREE.Group();
+      g.add(box(dep, h, len, walls[n % walls.length], 0, h / 2, 0));
+      // Gable roof along the length, with a little tower on some.
+      const ridge = dep * 0.45;
+      const tri = new THREE.Shape();
+      tri.moveTo(-dep / 2 - 0.6, 0);
+      tri.lineTo(dep / 2 + 0.6, 0);
+      tri.lineTo(0, ridge);
+      tri.closePath();
+      const rg = new THREE.ExtrudeGeometry(tri, { depth: len + 0.6, bevelEnabled: false });
+      rg.translate(0, 0, -(len + 0.6) / 2);
+      const roof = new THREE.Mesh(rg, mat(roofs[n % roofs.length]));
+      roof.position.y = h;
+      g.add(roof);
+      if (n % 3 === 1) {
+        g.add(box(3, 4, 3, walls[(n + 2) % walls.length], 0, h + 4, len / 4));
+        const cap = new THREE.Mesh(new THREE.ConeGeometry(2.4, 3, 4), mat(roofs[n % roofs.length]));
+        cap.position.set(0, h + 7.5, len / 4);
+        cap.rotation.y = Math.PI / 4;
+        g.add(cap);
+        for (const [a, b] of [[-1.5, -1.5], [1.5, -1.5], [1.5, 1.5], [-1.5, 1.5]]) lightPos.push(cx + a, h + 6, cz + len / 4 + b);
+        lightPos.push(cx, h + 9, cz + len / 4);
+      }
+      // Warm windows
+      for (let k = 0; k < len / 4 - 1; k++) {
+        const wnd = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.8), new THREE.MeshBasicMaterial({ color: '#ffd88a' }));
+        wnd.position.set(dep / 2 + 0.05, h * 0.55, -len / 2 + 3 + k * 4);
+        wnd.rotation.y = Math.PI / 2;
+        g.add(wnd);
+      }
+      g.position.set(cx, 0, cz);
+      scene.add(g);
+      // Lights tracing the roof edges and corners.
+      const top = h + ridge;
+      for (let k = 0; k <= len; k += 1.2) {
+        for (const sd of [-1, 1]) lightPos.push(cx + sd * dep / 2, h + 0.1, z + k);
+        lightPos.push(cx, top, z + k);
+      }
+      for (const zz of [z, z + len]) {
+        for (let a = 0; a <= 1; a += 0.12) {
+          for (const sd of [-1, 1]) lightPos.push(cx + sd * (dep / 2) * (1 - a), h + 0.1 + (top - h) * a, zz);
+        }
+        for (let y = 0.3; y < h; y += 1.2) for (const sd of [-1, 1]) lightPos.push(cx + sd * dep / 2, y, zz);
+      }
+      // Shimmering reflections on the water.
+      for (let k = 0; k < 3; k++) {
+        const refl = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 18), glowMat);
+        refl.rotation.x = -Math.PI / 2;
+        refl.position.set(r0 + 10 + k * 3, 0.06, cz - len / 3 + k * (len / 3));
+        refl.rotation.z = Math.PI / 2;
+        refl.userData.dynamic = true;
+        refl.userData.noShadow = true;
+        refl.userData.lifted = true;
+        scene.add(refl);
+      }
+      this.obstacles.push({ x: cx, z: cz, r: Math.min(len, dep) / 2, kind: 'boathouse' });
+      z += len + 4 + (n % 2) * 3;
+      n++;
+    }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(lightPos, 3));
+    const lights = new THREE.Points(lg, new THREE.PointsMaterial({ map: dotTexture(), color: '#fff1c4', size: 0.9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    lights.userData.dynamic = true;
+    lights.userData.lifted = true;
+    scene.add(lights);
+    // Rowing crews out on the water.
+    const boats = [0, 1, 2].map((i) => {
+      const b = new THREE.Group();
+      b.add(box(0.8, 0.3, 14, i === 1 ? '#d42a2a' : '#f4f1ea', 0, 0.2, 0));
+      const oars = [];
+      for (let k = 0; k < 4; k++) {
+        b.add(box(0.5, 0.8, 0.5, '#2b6cd1', 0, 0.7, -4.5 + k * 3));
+        for (const sd of [-1, 1]) {
+          const oar = box(3.4, 0.08, 0.15, '#e0d0a0', sd * 1.9, 0.5, -4.5 + k * 3);
+          oar.userData.sd = sd;
+          b.add(oar);
+          oars.push(oar);
+        }
+      }
+      b.position.set(r0 + 25 + i * 22, 0, -200 + i * 170);
+      b.userData.dynamic = true;
+      b.userData.lifted = true;
+      scene.add(b);
+      return { b, oars, dir: i % 2 ? 1 : -1, speed: 4 + i };
+    });
+    this.animated.push((dt, t) => {
+      for (const bt of boats) {
+        bt.b.position.z += bt.dir * bt.speed * dt;
+        if (Math.abs(bt.b.position.z) > 300) bt.dir *= -1;
+        bt.b.rotation.y = bt.dir > 0 ? 0 : Math.PI;
+        for (const o of bt.oars) o.rotation.y = Math.sin(t * 4) * 0.5 * o.userData.sd;
+      }
+    });
+  }
+
+  // Canada geese waddling across the road on a timer.
+  buildGeese(scene) {
+    const list = this.course.geese.map(([x, z], i) => {
+      const s = this.nearest(x, z, -1).s;
+      const flock = new THREE.Group();
+      for (let k = 0; k < 4; k++) {
+        const gs = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), mat('#7a6a55'));
+        body.scale.set(0.8, 0.7, 1.3);
+        body.position.y = 0.55;
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.8, 6), mat('#1a1a1a'));
+        neck.position.set(0, 1.1, 0.4);
+        neck.rotation.x = -0.3;
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), mat('#1a1a1a'));
+        head.position.set(0, 1.5, 0.55);
+        const chin = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), mat('#ffffff'));
+        chin.position.set(0, 1.45, 0.62);
+        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.2, 5), mat('#2a2a2a'));
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 1.5, 0.75);
+        gs.add(body, neck, head, chin, beak);
+        gs.position.set((k % 2) * 1.1 - 0.5, 0, Math.floor(k / 2) * 1.3 - 0.6);
+        flock.add(gs);
+      }
+      flock.userData.dynamic = true;
+      flock.visible = false;
+      scene.add(flock);
+      const hz = { x: 0, z: 0, r: 2.2, kind: 'geese', active: false };
+      this.hazards.push(hz);
+      return { s, flock, hz, dir: i % 2 ? 1 : -1, phase: i * 3.1, period: 13 };
+    });
+    this.animated.push((dt, t) => {
+      for (const g of list) {
+        const u = (t + g.phase) % g.period;
+        const cross = 6;
+        const on = t > 5 && u < cross;
+        g.flock.visible = on;
+        g.hz.active = on;
+        if (!on) continue;
+        const a = u / cross;
+        const lat = g.dir * (this.wall + 1) * (1 - 2 * a);
+        const f = this.frame(g.s);
+        g.hz.x = f.x + f.nx * lat;
+        g.hz.z = f.z + f.nz * lat;
+        g.hz.lat = lat;
+        g.hz.vlat = -g.dir;
+        g.flock.position.set(g.hz.x, this.hAt(g.hz.x, g.hz.z), g.hz.z);
+        g.flock.rotation.y = Math.atan2(-g.dir * f.nx, -g.dir * f.nz);
+        g.flock.children.forEach((gs, k) => { gs.rotation.z = Math.sin(t * 10 + k) * 0.12; });
+      }
+    });
   }
 
   // Clusters of traffic cones sitting in a lane.
