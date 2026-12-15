@@ -268,7 +268,7 @@ export class Menus {
     const add = document.createElement('button');
     add.className = 'card';
     add.innerHTML = '+ New racer<small>Make your own</small>';
-    add.addEventListener('click', () => { this.editing = null; this.show('creator'); });
+    add.addEventListener('click', () => { this.editing = null; this.draft = null; this.show('creator'); });
     grid.appendChild(add);
     const d = this.driver();
     $('#driver-info').innerHTML = `<b>${escapeHtml(d.name)}</b> · ${WEIGHT_CLASSES[d.weight].label}<br>${escapeHtml(d.bio || '')}<br><i>“${escapeHtml((d.lines || [])[0] || '')}”</i>`;
@@ -361,13 +361,19 @@ export class Menus {
       this.persist();
       if (this.choice.driverId === this.draft.id) this.choice.driverId = 'joey';
       this.editing = null;
+      this.draft = null;
       this.renderCreator();
     });
   }
 
   renderCreator() {
     const existing = this.save.customRacers.find((r) => r.id === this.editing);
-    if (!this.draft || this.draft.id !== this.editing || !existing) this.draft = existing ? { ...existing } : this.blankRacer();
+    // Keep the racer you're working on between taps; only start fresh when switching racers.
+    if (existing) {
+      if (!this.draft || this.draft.id !== existing.id) this.draft = { ...existing, lines: [...existing.lines] };
+    } else if (!this.draft || this.save.customRacers.some((r) => r.id === this.draft.id)) {
+      this.draft = this.blankRacer();
+    }
     const d = this.draft;
     const mine = $('#my-racers');
     mine.innerHTML = '';
