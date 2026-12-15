@@ -9,7 +9,7 @@ import { loadSave, writeSave } from './save.js';
 import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
-import { COURSES } from './courses.js';
+import { COURSES, ARENA } from './courses.js';
 import { CupRun, CUP } from './cup.js';
 
 const canvas = document.getElementById('game');
@@ -85,7 +85,7 @@ let world = null;
 let track = null;
 let hud = null;
 function ensureWorld(courseId = 'broad') {
-  const course = COURSES[courseId] || COURSES.broad;
+  const course = courseId === 'bowl' ? ARENA : COURSES[courseId] || COURSES.broad;
   if (world && track.course === course) return;
   if (world) {
     // Free the old course before building the new one.
@@ -110,6 +110,7 @@ const menus = new Menus({
   onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
   onStart: (spec, difficulty, courseId, gameMode = 'race') => {
+    if (gameMode === 'battle' || gameMode === 'bigair') { endCup(); startRace(spec, difficulty, null, 'bowl', null, false, gameMode); return; }
     if (gameMode === 'trial') { endCup(); startRace(spec, difficulty, null, COURSES[courseId] ? courseId : 'broad', null, true); return; }
     if (courseId === 'cup') { startCup(spec, difficulty); return; }
     endCup();
@@ -154,12 +155,12 @@ function endCup() {
   menus.onAgain = null;
 }
 
-function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents = null, trial = false) {
+function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents = null, trial = false, arena = null) {
   if (race) race.dispose();
   race = null;
   ensureWorld(courseId);
   sound.unlock();
-  lastSetup = { spec, difficulty, courseId, opponents, trial };
+  lastSetup = { spec, difficulty, courseId, opponents, trial, arena };
   const mp = grid && net && net.connected ? net : null;
   race = new Race({
     grid,
@@ -170,6 +171,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
     playerSpec: spec,
     opponents: opponents || pickOpponents(spec),
     trial: trial && !mp,
+    arena: mp ? null : arena,
     difficulty,
     settings: save.settings,
     hud,
@@ -180,6 +182,15 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
   if (mp) mp.race = race;
   race.save = save;
   race.onFinished = (rows) => {
+    if (race && race.arena) {
+      const am = race.arena;
+      race.dispose();
+      race = null;
+      hud.hide();
+      mode = 'menu';
+      menus.showArenaResults(rows, am);
+      return;
+    }
     if (race && race.trial) {
       const saved = race.saveTrialGhost();
       race.dispose();
@@ -386,7 +397,7 @@ document.getElementById('hud-pause').addEventListener('click', () => setPaused(t
 document.getElementById('p-resume').addEventListener('click', () => setPaused(false));
 document.getElementById('p-restart').addEventListener('click', () => {
   setPaused(false);
-  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId, lastSetup.opponents, lastSetup.trial);
+  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId, lastSetup.opponents, lastSetup.trial, lastSetup.arena);
 });
 document.getElementById('p-quit').addEventListener('click', () => {
   document.getElementById('screen-pause').classList.remove('active');

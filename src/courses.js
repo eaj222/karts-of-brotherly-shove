@@ -110,4 +110,23 @@ export const COURSES = {
   },
 };
 
+// The skatepark bowl under I-95 for Battle and Big Air. A ring-shaped floor
+// with curved concrete walls on both sides; orange launch ramps on the lips.
+export const ARENA = {
+  id: 'bowl',
+  name: 'The Bowl Under 95',
+  blurb: 'A concrete skatepark bowl under the highway. Ride the walls, hit the orange launch ramps.',
+  ctrl: [[60.0, 0.0], [57.96, 15.53], [51.96, 30.0], [42.43, 42.43], [30.0, 51.96], [15.53, 57.96], [0.0, 60.0], [-15.53, 57.96], [-30.0, 51.96], [-42.43, 42.43], [-51.96, 30.0], [-57.96, 15.53], [-60.0, 0.0], [-57.96, -15.53], [-51.96, -30.0], [-42.43, -42.43], [-30.0, -51.96], [-15.53, -57.96], [-0.0, -60.0], [15.53, -57.96], [30.0, -51.96], [42.43, -42.43], [51.96, -30.0], [57.96, -15.53]],
+  roadHalf: 22,
+  wall: 30,
+  arena: true,
+  noHomes: true,
+  bank: { width: 8, height: 6 },
+  // Launch ramps: [angle in degrees around the bowl, 1 = outer wall, -1 = inner island]
+  pads: [[0, 1], [60, 1], [120, 1], [180, 1], [240, 1], [300, 1], [30, -1], [150, -1], [270, -1]],
+  pickupRows: [[56.4, 20.5], [10.4, 59.1], [-46.0, 38.6], [-56.4, -20.5], [-10.4, -59.1], [46.0, -38.6]],
+  coinLines: [[38.6, 46.0, 0], [-59.1, 10.4, 0], [20.5, -56.4, 0]],
+  scenery: 'bowl',
+};
+
 export const COURSE_ORDER = ['broad', 'market', 'parkway', 'boathouse'];

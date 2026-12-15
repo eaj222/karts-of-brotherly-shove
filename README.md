@@ -50,6 +50,14 @@ The host's phone runs the race and sends snapshots 20 times a second; the friend
 
 Very rarely (humans only, once per race) an item box gives you **The Snowball**. While you hold it, Santa jogs across Broad Street. Hit him with it and you win the race on the spot.
 
+## Battle and Big Air
+
+Pick **Battle** or **Big Air** in the Mode row on the kart screen. Both happen in **The Bowl Under 95**, a concrete bowl with tall curved walls you can drive up.
+
+- **Launch ramps:** the orange strips at the top of the wall fire you high into the air. In Battle they aim you at a rival on the floor. Land on them for a **stomp** (+5).
+- **Battle (2:30):** item hits are +3, stomps are +5, and each clean trick is +1. Most points wins.
+- **Big Air (2:00):** no items. Tap DRIFT in the air for flips and rolls. Score = trick points x number of different tricks + air time, with a bonus for landing on a ramp. Land clean or you score nothing.
+
 ## Controls
 
 | Action | Keyboard | Phone |
@@ -84,6 +92,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/courses.js` | Course list: layout points, road width and which set pieces each course uses |
 | `src/track.js` | Builds any course: road, hills, scenery, car wash, ramp and pit, market stalls, crates, barrels, Parkway set pieces |
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
+| `src/arena.js` | Battle and Big Air in The Bowl Under 95: launch ramps, scoring, timer and arena AI |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |
 | `src/ui.js` | Menus, racer creator, HUD |

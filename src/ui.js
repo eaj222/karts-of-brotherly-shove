@@ -1,6 +1,6 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
 import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS, UNLOCKS } from './data.js';
-import { COURSES, COURSE_ORDER } from './courses.js';
+import { COURSES, COURSE_ORDER, ARENA } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
 import { CUP } from './cup.js';
@@ -133,8 +133,13 @@ export class Hud {
     const p = race.player;
     const dt = 1 / 60;
     $('#hud-pos').innerHTML = race.trial ? '⏱️' : `${p.place}<sup>${ordinal(p.place).replace(/\d+/, '')}</sup>`;
-    $('#hud-lap').textContent = `LAP ${Math.max(1, Math.min(LAPS, p.lap))}/${LAPS}`;
-    $('#hud-time').textContent = fmt(race.raceTime);
+    if (race.arena) {
+      $('#hud-lap').textContent = `⭐ ${p.score || 0} PTS`;
+      $('#hud-time').textContent = fmt(Math.max(0, race.arenaTime - race.raceTime));
+    } else {
+      $('#hud-lap').textContent = `LAP ${Math.max(1, Math.min(LAPS, p.lap))}/${LAPS}`;
+      $('#hud-time').textContent = fmt(race.raceTime);
+    }
     const mph = Math.round(Math.abs(p.speed) * 2.8);
     $('#hud-mph').textContent = mph;
     $('#hud-speed').classList.toggle('hunos', mph >= 100);
@@ -392,7 +397,12 @@ export class Menus {
     this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
     const mg = $('#mode-grid');
     mg.innerHTML = '';
-    for (const [id, name, sub] of [['race', 'Race', '8 racers, items, jump-outs'], ['trial', 'Time Trial ⏱️', 'Just you vs the clock and your ghost']]) {
+    for (const [id, name, sub] of [
+      ['race', 'Race', '8 racers, items, jump-outs'],
+      ['trial', 'Time Trial ⏱️', 'Just you vs the clock and your ghost'],
+      ['battle', 'Battle 🥊', 'Bowl brawl: points for hits and stomps'],
+      ['bigair', 'Big Air 🛹', 'Trick contest: launch, flip, land clean'],
+    ]) {
       mg.appendChild(this.card(name, sub, this.choice.mode === id, () => {
         this.choice.mode = id;
         this.save.settings.mode = id;
@@ -403,6 +413,12 @@ export class Menus {
     }
     const cg = $('#course-grid');
     cg.innerHTML = '';
+    if (this.choice.mode === 'battle' || this.choice.mode === 'bigair') {
+      const best = (this.save.bestScore || {})[this.choice.mode];
+      cg.appendChild(this.card(`🛹 ${ARENA.name}`, best ? `Your best: ${best} points` : ARENA.blurb, true, () => {}));
+      this.renderDiff();
+      return;
+    }
     const cupBest = (this.save.cups || {})[this.choice.difficulty];
     const cupMedal = cupBest ? ` ${cupBest === 1 ? '🥇' : cupBest === 2 ? '🥈' : '🥉'}` : '';
     if (this.choice.mode !== 'trial') cg.appendChild(this.card(`🏆 ${CUP.name}${cupMedal}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === 'cup', () => {
@@ -421,6 +437,10 @@ export class Menus {
         this.renderKart();
       }));
     }
+    this.renderDiff();
+  }
+
+  renderDiff() {
     const dg = $('#diff-grid');
     dg.innerHTML = '';
     for (const [id, d] of Object.entries(DIFFICULTIES)) {
@@ -625,6 +645,30 @@ export class Menus {
     this.persist();
     this.hideAll();
     this.onStart(this.spec(), this.choice.difficulty, this.choice.course, this.choice.mode);
+  }
+
+  showArenaResults(rows, mode) {
+    const me = rows.findIndex((r) => r.isPlayer) + 1;
+    const mine = rows[me - 1];
+    const name = mode === 'bigair' ? 'Big Air' : 'Battle';
+    $('#r-title').textContent = me === 1 ? `${name}: you won with ${mine.score} points!` : `${name}: ${ordinal(me)} with ${mine.score} points`;
+    $('#r-again').textContent = 'Run it back';
+    $('#r-cup').classList.add('hidden');
+    $('#r-trophy').className = 'hidden';
+    $('#r-table').innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${r.score} pts${mode === 'bigair' && r.bestTrick ? ` · best ${r.bestTrick}` : ''}</td></tr>`).join('');
+    this.save.bestScore = this.save.bestScore || {};
+    let msg = '';
+    const prev = this.save.bestScore[mode] || 0;
+    if (mine.score > prev) {
+      this.save.bestScore[mode] = mine.score;
+      msg += prev ? `New personal best! Old one was ${prev}. ` : 'First score on the board! ';
+    } else msg += `Your best: ${prev} points. `;
+    const earned = (mine.coins || 0) + (PLACE_BONUS[me - 1] || 4);
+    this.save.coins = (this.save.coins || 0) + earned;
+    msg += `+${earned} coins. You have 🪙 ${this.save.coins}.`;
+    $('#r-best').textContent = msg;
+    this.persist();
+    this.show('results');
   }
 
   showTrialResults(rows, courseId, ghostSaved) {

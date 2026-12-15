@@ -3,7 +3,7 @@
 // the subway-construction jump.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { COURSES } from './courses.js';
+import { COURSES, ARENA } from './courses.js';
 import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken, buildCrate } from './models.js';
 
 export const ROAD_HALF = 10;
@@ -57,6 +57,16 @@ export class Track {
       : new THREE.Vector2(1e6, 1e6);
     this.stadiumCenter = course.stadium ? new THREE.Vector2(...course.stadium) : new THREE.Vector2(1e6, 1e6);
     this.buildHills();
+    this.bank = course.bank || null;
+    if (course.arena) {
+      // Which way is "outside": +lat or -lat.
+      this.outerSign = Math.sign(this.nearest(1000, 0, -1).lat) || 1;
+      this.launchPads = (course.pads || []).map(([deg, wallSide]) => {
+        const a = (deg * Math.PI) / 180;
+        const R = Math.hypot(course.ctrl[0][0], course.ctrl[0][1]);
+        return { s: this.nearest(Math.cos(a) * R, Math.sin(a) * R, -1).s, side: wallSide * this.outerSign };
+      });
+    }
     this.hazards = [];
     this.roadObs = []; // in-road blockers the AI steers around: {s, lat, r}
     this.obstacles = [];
@@ -250,7 +260,8 @@ export class Track {
   }
 
   // Height of the ground at a spot. The pit is a deep hole.
-  ground(s, noKick = false) {
+  ground(s, noKick = false, lat = 0) {
+    if (this.bank) return this.bankH(lat);
     const ss = this.wrapS(s);
     if (!noKick) {
       for (const k of this.kickers) if (ss >= k.s0 && ss < k.s1) return (KICK_H * (ss - k.s0)) / KICK_LEN;
@@ -258,6 +269,31 @@ export class Track {
     if (ss >= this.ramp0 && ss < this.ramp1) return (RAMP_H * (ss - this.ramp0)) / RAMP_LEN;
     if (ss >= this.ramp1 && ss < this.pit1) return -40;
     return 0;
+  }
+
+  // Arena walls: the floor curves up into a wall past the flat part.
+  bankH(lat) {
+    const b = this.bank;
+    if (!b) return 0;
+    const d = Math.abs(lat) - this.roadHalf;
+    if (d <= 0) return 0;
+    const u = Math.min(d / b.width, 1);
+    return b.height * u * u;
+  }
+
+  bankSlope(lat) {
+    const b = this.bank;
+    if (!b) return 0;
+    const d = Math.abs(lat) - this.roadHalf;
+    if (d <= 0) return 0;
+    return (2 * b.height * Math.min(d / b.width, 1)) / b.width;
+  }
+
+  // Is there an orange launch ramp on this wall here?
+  padAt(s, side) {
+    if (!this.launchPads) return false;
+    const ss = this.wrapS(s);
+    return this.launchPads.some((p) => p.side === side && Math.abs(((ss - p.s + this.length * 1.5) % this.length) - this.length / 2) < 7);
   }
 
   // Which kicker ramp (if any) is at this spot.
@@ -325,6 +361,7 @@ export class Track {
     this.buildGround(scene);
     this.buildRoad(scene);
     this.buildStart(scene);
+    if (c.arena) this.buildBowl(scene);
     if (c.hall) this.buildCityHall(scene);
     if (c.stadium) this.buildStadium(scene);
     if (c.wash) this.buildCarWash(scene);
@@ -332,8 +369,10 @@ export class Track {
     if (c.market) this.buildMarket(scene);
     this.buildKickers(scene);
     if (!c.noHomes) this.buildRowhomes(scene);
-    this.buildLamps(scene);
-    this.buildTrees(scene);
+    if (!c.arena) {
+      this.buildLamps(scene);
+      this.buildTrees(scene);
+    }
     if (c.medianCars) this.buildMedianCars(scene);
     if (c.buses) this.buildBuses(scene);
     if (c.hydrant) this.buildHydrant(scene);
@@ -601,7 +640,8 @@ export class Track {
       g.fillRect(w - 11, 0, 5, h);
     });
     roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
-    const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: roadTex }), 14, true, (s) => this.onSteps(s));
+    const floorTex = this.course.arena ? concreteTexture() : roadTex;
+    const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: floorTex }), 14, true, (s) => this.onSteps(s));
     scene.add(road);
 
     const walkTex = canvasTexture(64, 64, (g, w, h) => {
@@ -614,6 +654,7 @@ export class Track {
     walkTex.wrapS = walkTex.wrapT = THREE.RepeatWrapping;
     walkTex.repeat.set(4, 1);
     const walkMat = new THREE.MeshLambertMaterial({ map: walkTex });
+    if (this.course.arena) return;
     scene.add(this.ribbon(this.roadHalf, this.wall + 2, 0.12, walkMat, 4));
     scene.add(this.ribbon(-this.wall - 2, -this.roadHalf, 0.12, walkMat, 4));
     scene.add(this.ribbon(this.roadHalf, this.roadHalf + 0.4, 0.2, mat('#d8d4c8'), 4));
@@ -667,6 +708,7 @@ export class Track {
     scene.add(line);
 
     const arch = new THREE.Group();
+    if (this.course.arena) arch.visible = false;
     arch.add(box(1.2, 10, 1.2, '#2b2b2b', -this.wall + 2, 5, 0));
     arch.add(box(1.2, 10, 1.2, '#2b2b2b', this.wall - 2, 5, 0));
     const banner = sign('KARTS OF BROTHERLY SHOVE', 2 * this.wall - 4, 2.6, { w: 1024, h: 128, bg: '#004c54', fg: '#ffffff', font: 'bold 64px system-ui, sans-serif', border: '#f2c230' });
@@ -680,18 +722,19 @@ export class Track {
     // Liberty Bell on the right of the grid, Betsy Ross on the left.
     const side = this.roadHalf + (this.wall - this.roadHalf) / 2 + 0.5;
     // On narrow streets push the bell back so racers can't clip it.
-    const bp = this.point(-6, Math.max(side, this.roadHalf + 4.2));
+    const bellLat = this.course.arena ? this.outerSign * (this.wall + 5) : Math.max(side, this.roadHalf + 4.2);
+    const bp = this.point(-6, bellLat);
     this.bell = buildBell();
     this.bell.userData.dynamic = true;
-    this.bell.position.set(bp.x, 0.1, bp.z);
+    this.bell.position.set(bp.x, 0.1 + (this.bank ? this.bank.height : 0), bp.z);
     this.bell.rotation.y = bp.heading + Math.PI / 2;
     scene.add(this.bell);
     this.obstacles.push({ x: bp.x, z: bp.z, r: 2.8, kind: 'bell' });
 
-    const rp = this.point(4, -side);
+    const rp = this.point(4, this.course.arena ? this.outerSign * (this.wall + 5) : -side);
     this.betsy = buildBetsy();
     this.betsy.userData.dynamic = true;
-    this.betsy.position.set(rp.x, 0.1, rp.z);
+    this.betsy.position.set(rp.x, 0.1 + (this.bank ? this.bank.height : 0), rp.z);
     this.betsy.rotation.y = rp.heading - Math.PI / 2;
     scene.add(this.betsy);
     this.obstacles.push({ x: rp.x, z: rp.z, r: 1.4, kind: 'betsy' });
@@ -1801,6 +1844,134 @@ export class Track {
     });
   }
 
+  // The bowl: curved concrete walls, metal coping, orange launch ramps on
+  // the lips, a deck around the top, the island in the middle, and I-95
+  // running overhead.
+  buildBowl(scene) {
+    const b = this.bank;
+    const H = b.height;
+    const wallTex = canvasTexture(256, 256, (g, w, h) => {
+      g.fillStyle = '#c9c4b8';
+      g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 900; i++) {
+        g.fillStyle = Math.random() > 0.5 ? '#d3cec2' : '#bdb8ac';
+        g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+      }
+      // Paint splashes and stripes, skatepark style.
+      const cols = ['#ff3fa4', '#3fd0ff', '#ffd23f', '#7a2bd1', '#1e8a4c', '#ff6a00'];
+      for (let i = 0; i < 6; i++) {
+        g.fillStyle = cols[i % cols.length];
+        g.globalAlpha = 0.75;
+        g.beginPath();
+        g.ellipse(Math.random() * w, Math.random() * h, 20 + Math.random() * 30, 10 + Math.random() * 18, Math.random() * 3, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.globalAlpha = 1;
+      g.fillStyle = '#9a958a';
+      g.fillRect(0, 0, w, 3);
+    });
+    wallTex.wrapS = wallTex.wrapT = THREE.RepeatWrapping;
+    const wallMat = new THREE.MeshLambertMaterial({ map: wallTex, side: THREE.DoubleSide });
+    const padTex = canvasTexture(64, 128, (g, w, h) => {
+      g.fillStyle = '#ff6a00';
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#ffe14d';
+      for (let k = 0; k < 3; k++) {
+        const y = 100 - k * 40;
+        g.beginPath();
+        g.moveTo(8, y); g.lineTo(32, y - 26); g.lineTo(56, y); g.lineTo(56, y + 12); g.lineTo(32, y - 14); g.lineTo(8, y + 12);
+        g.fill();
+      }
+    });
+    const padMat = new THREE.MeshBasicMaterial({ map: padTex, side: THREE.DoubleSide });
+    const steps = 10;
+    const strip = (side, l0, l1, s0, s1, material, lift = 0) => {
+      const pos = [];
+      const uv = [];
+      const idx = [];
+      let vi = 0;
+      const ds = 2;
+      for (let s = s0; s < s1 - 0.01; s += ds) {
+        const sa = s;
+        const sb = Math.min(s + ds, s1);
+        const fa = this.frame(sa);
+        const fb = this.frame(sb);
+        for (let j = 0; j < steps; j++) {
+          const la = l0 + ((l1 - l0) * j) / steps;
+          const lb = l0 + ((l1 - l0) * (j + 1)) / steps;
+          const pts = [[fa, la, sa], [fa, lb, sa], [fb, la, sb], [fb, lb, sb]];
+          for (const [f, l, ss] of pts) {
+            pos.push(f.x + f.nx * l * side, this.bankH(l) + lift, f.z + f.nz * l * side);
+            uv.push((l - l0) / (l1 - l0), ss / 12);
+          }
+          idx.push(vi, vi + 1, vi + 2, vi + 1, vi + 3, vi + 2);
+          vi += 4;
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, material);
+      m.userData.lifted = true;
+      scene.add(m);
+    };
+    for (const side of [-1, 1]) strip(side, this.roadHalf, this.wall, 0, this.length, wallMat);
+    for (const p of this.launchPads) strip(p.side, this.wall - 3.2, this.wall - 0.2, p.s - 7, p.s + 7, padMat, 0.04);
+    // Metal coping along both lips
+    for (const side of [-1, 1]) {
+      const pts = [];
+      for (let s = 0; s < this.length; s += 4) {
+        const f = this.frame(s);
+        pts.push(new THREE.Vector3(f.x + f.nx * this.wall * side, H + 0.05, f.z + f.nz * this.wall * side));
+      }
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 160, 0.18, 6, true), mat('#c0c4c8', { emissive: '#222222' }));
+      tube.userData.lifted = true;
+      scene.add(tube);
+    }
+    // Deck around the outside, the island top, and the outer drop.
+    const R = Math.hypot(this.course.ctrl[0][0], this.course.ctrl[0][1]);
+    const deckMat = mat('#b5b0a4');
+    const deck = new THREE.Mesh(new THREE.RingGeometry(R + this.wall, R + this.wall + 16, 64), deckMat);
+    deck.rotation.x = -Math.PI / 2;
+    deck.position.y = H;
+    const island = new THREE.Mesh(new THREE.CircleGeometry(R - this.wall + 0.2, 48), deckMat);
+    island.rotation.x = -Math.PI / 2;
+    island.position.y = H;
+    const outer = new THREE.Mesh(new THREE.CylinderGeometry(R + this.wall + 16, R + this.wall + 16, H, 64, 1, true), mat('#9a958a', { side: THREE.DoubleSide }));
+    outer.position.y = H / 2;
+    for (const o of [deck, island, outer]) { o.userData.lifted = true; scene.add(o); }
+    // Benches and a few planters on the island.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(2, 2.2, 1.2, 12), mat('#8a8578'));
+      pl.position.set(Math.cos(a) * 18, H + 0.6, Math.sin(a) * 18);
+      const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(2.4, 1), mat('#5aab45'));
+      tree.position.set(pl.position.x, H + 4, pl.position.z);
+      for (const o of [pl, tree]) { o.userData.lifted = true; scene.add(o); }
+    }
+    // I-95 overhead: a long deck on big pillars, right over the bowl.
+    const hw = new THREE.Group();
+    hw.add(box(360, 2.2, 30, '#8a8a86', 0, 26, 0));
+    hw.add(box(360, 1.2, 0.6, '#6a6a66', 0, 27.6, 15));
+    hw.add(box(360, 1.2, 0.6, '#6a6a66', 0, 27.6, -15));
+    for (const x of [-150, -110, -12, 12, 110, 150]) {
+      for (const z of [-9, 9]) hw.add(box(3, 26, 3, '#9a9a94', x, 13, z));
+    }
+    for (const x of [-12, 12]) hw.add(box(3, 1, 24, '#9a9a94', x, 24.5, 0));
+    const hwSign = sign('THE BOWL UNDER 95', 34, 4, { w: 1024, h: 128, bg: '#1e6b3a', fg: '#ffffff', font: 'bold 70px system-ui, sans-serif', border: '#ffffff' });
+    hwSign.position.set(0, 21.5, 15.4);
+    hw.add(hwSign);
+    const hwSign2 = hwSign.clone();
+    hwSign2.position.z = -15.4;
+    hwSign2.rotation.y = Math.PI;
+    hw.add(hwSign2);
+    hw.rotation.y = 0.5;
+    hw.userData.lifted = true;
+    scene.add(hw);
+  }
+
   // Clusters of traffic cones sitting in a lane.
   buildCones(scene) {
     const coneGeo = new THREE.ConeGeometry(0.35, 0.9, 8);
@@ -1996,6 +2167,26 @@ export class Track {
   update(dt, t) {
     for (const fn of this.animated) fn(dt, t);
   }
+}
+
+function concreteTexture() {
+  const t = canvasTexture(256, 256, (g, w, h) => {
+    g.fillStyle = '#cfcabe';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1400; i++) {
+      g.fillStyle = Math.random() > 0.5 ? '#d8d3c7' : '#c2bdb1';
+      g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+    g.strokeStyle = '#a9a498';
+    g.lineWidth = 2;
+    g.strokeRect(0, 0, w, h);
+    g.beginPath();
+    g.moveTo(w / 2, 0);
+    g.lineTo(w / 2, h);
+    g.stroke();
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
 }
 
 function cyl(r, h, color, x, y, z) {
