@@ -1,22 +1,50 @@
-// The Cheesesteak Cup: all four courses in a row against the same racers.
-// Points by finishing place add up; top three after the last race get a cup.
-import { COURSE_ORDER, COURSES } from './courses.js';
+// Cups: four courses in a row against the same racers. Points by finishing
+// place add up; top three after the last race get a cup.
+import { COURSES } from './courses.js';
 
-export const CUP = {
-  name: 'Cheesesteak Cup',
-  courses: COURSE_ORDER,
-  points: [15, 12, 10, 8, 6, 4, 2, 1],
-  prize: [60, 40, 25],
-  radio: {
-    1: ['Big Sal', 'The Cheesesteak Cup stays in the family tonight. Wit wiz, baby!'],
-    2: ['Tina from Tacony', 'Second in the Cup. Respectable. Your mom would still ask why not first.'],
-    3: ['Big Sal', 'Bronze! Hey, a podium\'s a podium. Go get a water ice.'],
-    0: ['Big Sal', 'No cup this time. Shake it off and run it back, jawn.'],
+const LOSE = ['Big Sal', 'No cup this time. Shake it off and run it back, jawn.'];
+
+export const CUPS = {
+  cheesesteak: {
+    id: 'cheesesteak',
+    name: 'Cheesesteak Cup',
+    icon: '🥩',
+    trophy: '🏆',
+    courses: ['broad', 'market', 'parkway', 'boathouse'],
+    radio: {
+      1: ['Big Sal', 'The Cheesesteak Cup stays in the family tonight. Wit wiz, baby!'],
+      2: ['Tina from Tacony', 'Second in the Cup. Respectable. Your mom would still ask why not first.'],
+      3: ['Big Sal', 'Bronze! Hey, a podium\'s a podium. Go get a water ice.'],
+      0: LOSE,
+    },
+  },
+  waterice: {
+    id: 'waterice',
+    name: 'Water Ice Cup',
+    icon: '🍧',
+    trophy: '🪡',
+    trophyName: 'golden needle and thread',
+    courses: ['oldcity', 'wissahickon', 'manayunk', 'reading'],
+    radio: {
+      1: ['Tina from Tacony', 'The golden needle and thread! Betsy herself would sew you a flag for that.'],
+      2: ['Big Sal', 'Second in the Water Ice Cup. Cherry, not lemon. Still sweet.'],
+      3: ['Tina from Tacony', 'Bronze! You climbed the Wall and lived. That counts.'],
+      0: LOSE,
+    },
   },
 };
 
+export const CUP_ORDER = ['cheesesteak', 'waterice'];
+export const CUP_POINTS = [15, 12, 10, 8, 6, 4, 2, 1];
+export const CUP_PRIZE = [60, 40, 25];
+// Older saves just said 'cup'.
+export const cupOf = (choice) => (choice === 'cup' ? CUPS.cheesesteak : choice && choice.startsWith('cup:') ? CUPS[choice.slice(4)] : null);
+// Kept for older code paths: the first cup.
+export const CUP = { ...CUPS.cheesesteak, points: CUP_POINTS, prize: CUP_PRIZE };
+
 export class CupRun {
-  constructor(spec, difficulty, opponents) {
+  constructor(spec, difficulty, opponents, def = CUPS.cheesesteak) {
+    this.def = def;
     this.spec = spec;
     this.difficulty = difficulty;
     this.opponents = opponents;
@@ -26,15 +54,15 @@ export class CupRun {
     this.lastPlace = new Map();
   }
 
-  get course() { return CUP.courses[this.i]; }
+  get course() { return this.def.courses[this.i]; }
   get courseName() { return COURSES[this.course]?.name || ''; }
-  get total() { return CUP.courses.length; }
-  get done() { return this.i >= CUP.courses.length; }
+  get total() { return this.def.courses.length; }
+  get done() { return this.i >= this.def.courses.length; }
 
   record(rows) {
     this.gained.clear();
     rows.forEach((r, place) => {
-      const pts = CUP.points[place] || 0;
+      const pts = CUP_POINTS[place] || 0;
       this.points.set(r.name, (this.points.get(r.name) || 0) + pts);
       this.gained.set(r.name, pts);
       this.lastPlace.set(r.name, place);

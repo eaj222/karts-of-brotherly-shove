@@ -248,6 +248,8 @@ export const WIPEOUT_BY = {
   geese: ['Geese! Why is it always geese?!', 'That goose looked me dead in the eye!', 'Honk if you hate geese!'],
   boathouse: ['Who parked a boathouse there?!'],
   cone: ['Cones! On a race day?!', 'PennDOT strikes again!', 'Who leaves cones in the lane?!'],
+  crowd: ['Sorry! Sorry! Enjoy your lunch!', 'I got somebody\'s roast pork on my windshield!', 'Yo, it\'s the lunch rush, watch it!'],
+  planter: ['Who put flowers in the street?!', 'I hit the planter. The flowers are fine.'],
   snowball: ['Snowball to the face!', 'Who\'s throwin\' snowballs in this town?!'],
   trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],
 };

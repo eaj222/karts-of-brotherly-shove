@@ -10,7 +10,7 @@ import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
 import { COURSES, ARENA } from './courses.js';
-import { CupRun, CUP } from './cup.js';
+import { CupRun, cupOf } from './cup.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -112,7 +112,7 @@ const menus = new Menus({
   onStart: (spec, difficulty, courseId, gameMode = 'race') => {
     if (gameMode === 'battle' || gameMode === 'bigair') { endCup(); startRace(spec, difficulty, null, 'bowl', null, false, gameMode); return; }
     if (gameMode === 'trial') { endCup(); startRace(spec, difficulty, null, COURSES[courseId] ? courseId : 'broad', null, true); return; }
-    if (courseId === 'cup') { startCup(spec, difficulty); return; }
+    if (cupOf(courseId)) { startCup(spec, difficulty, cupOf(courseId)); return; }
     endCup();
     startRace(spec, difficulty, null, courseId);
   },
@@ -139,11 +139,11 @@ function pickOpponents(playerSpec) {
 // ---------- Cheesesteak Cup ----------
 let cup = null;
 
-function startCup(spec, difficulty) {
-  cup = new CupRun(spec, difficulty, pickOpponents(spec));
+function startCup(spec, difficulty, def) {
+  cup = new CupRun(spec, difficulty, pickOpponents(spec), def);
   menus.onAgain = () => {
     if (!cup) return;
-    if (cup.done) startCup(cup.spec, cup.difficulty);
+    if (cup.done) startCup(cup.spec, cup.difficulty, cup.def);
     else { menus.hideAll(); startRace(cup.spec, cup.difficulty, null, cup.course, cup.opponents); }
   };
   startRace(spec, difficulty, null, cup.course, cup.opponents);
@@ -212,12 +212,12 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
     menus.showResults(rows, difficulty, !!mp, courseId, inCup);
     if (inCup && inCup.done) {
       const rank = inCup.playerRank();
-      voice.say(CUP.radio[rank <= 3 ? rank : 0][1], 'announcer', 3);
+      voice.say(inCup.def.radio[rank <= 3 ? rank : 0][1], 'announcer', 3);
     }
     if (mp) friendResults();
   };
   document.getElementById('p-restart').classList.toggle('hidden', !!mp);
-  if (cup && !mp) setTimeout(() => race && hud.feed(`${CUP.name}: race ${cup.i + 1} of ${cup.total}, ${COURSES[courseId].name}`), 1200);
+  if (cup && !mp) setTimeout(() => race && hud.feed(`${cup.def.name}: race ${cup.i + 1} of ${cup.total}, ${COURSES[courseId].name}`), 1200);
   sound.unlock();
   voice.unlock();
   document.getElementById('touch').classList.toggle('hidden', !input.isTouch);

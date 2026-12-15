@@ -36,6 +36,15 @@ Everything is drawn with simple shapes in code and every sound is synthesized, s
 
 Pick **🏆 Cheesesteak Cup** in the Course row to race all four courses in a row against the same seven racers. Points by place (15, 12, 10, 8, 6, 4, 2, 1) add up, and the standings show after every race. Finish top three overall for a gold, silver or bronze cup and a coin prize (60, 40, 25). Your best cup on each difficulty shows on the Cup card.
 
+## Water Ice Cup
+
+The second cup. Pick it from the cup tabs above the Course row, then pick a course or the whole Grand Prix. The winner's trophy is a golden needle and thread, for Betsy Ross.
+
+- **Old City Cobbles:** cobblestone streets past Independence Hall, the Liberty Bell pavilion, Betsy Ross's house and a colonial print shop. The cobbles slow you a little and shake the camera. Brick planters line Elfreth's Alley.
+- **Wissahickon Gorge:** a dirt trail through the woods on Forbidden Drive, with rolling hills, rock jumps, a red covered bridge (narrow, so watch the walls) and a creek ford that slows you down and splashes everywhere.
+- **Manayunk Wall:** flat and fast down Main Street by the canal and the old mills, then a brutal climb up The Wall past cheering fans, and a long screaming downhill.
+- **Reading Terminal Rush:** indoors through the big market hall, between food counters under hanging lamps, with the lunch crowd crossing in front of you.
+
 ## Time Trial
 
 On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the course with three cheesesteak boosts: no rivals, no item boxes, no jump-outs. After each lap you see your time and how far ahead or behind your best you are. Your fastest lap is saved as a see-through blue **ghost** that races you next time. Course records and best laps are kept for each course.
@@ -97,6 +106,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | `src/courses.js` | Course list: layout points, road width and which set pieces each course uses |
 | `src/track.js` | Builds any course: road, hills, scenery, car wash, ramp and pit, market stalls, crates, barrels, Parkway set pieces |
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
+| `src/scenery2.js` | Water Ice Cup set pieces: road surfaces, Old City landmarks, the woods and covered bridge, the canal and the Wall, the market hall, crowds |
 | `src/arena.js` | Battle and Big Air in The Bowl Under 95: launch ramps, scoring, timer and arena AI |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |

@@ -462,6 +462,16 @@ export class Race {
     const slope = tr.slope(k.s);
     if (slope) top *= slope > 0 ? 1 - Math.min(slope, 0.3) * 0.9 : 1 + Math.min(-slope, 0.2) * 1.4;
     if (tr.onSteps(k.s) && k.boostT <= 0) top *= 0.82;
+    // Cobblestones rattle you and slow you a touch; the creek ford slows you more.
+    if (tr.roughZones.length && tr.roughAt(k.s) && k.boostT <= 0) {
+      top *= 0.93;
+      if (k.isPlayer && k.speed > 10) this.shakeT = 0.1;
+    }
+    if (tr.fords.length && tr.fordAt(k.s) && k.y < 0.3) {
+      if (k.boostT <= 0) top *= 0.8;
+      if (Math.abs(k.speed) > 6 && Math.random() < 0.7) this.particles.emit(k.x, 0.4 + tr.hill(k.s), k.z, 3, { color: '#bfe8ff', speed: 5, up: 4, life: 0.5, spread: 1, abs: true });
+      if (k.isPlayer && !k.inFord) { this.sound.splash(); k.inFord = true; }
+    } else k.inFord = false;
     const offroad = !this.arena && Math.abs(k.lat) > tr.roadHalf + 0.6;
     if (offroad && k.boostT <= 0) top *= 0.62;
 
@@ -602,7 +612,7 @@ export class Race {
     if (this.arena) arenaBank(this, k, dt, g);
 
     // Walls
-    const lim = tr.wall - 0.9;
+    const lim = tr.wallAt(k.s) - 0.9;
     if (Math.abs(k.lat) > lim) {
       const f = tr.frame(k.s);
       const over = k.lat - Math.sign(k.lat) * lim;
@@ -1782,6 +1792,11 @@ export class Race {
     this.camPos.set(p.x - fx * 8, p.y + 3.6, p.z - fz * 8);
     this.camLook.set(p.x + fx * 5, p.y + 1.2, p.z + fz * 5);
     this.camera.position.copy(this.camPos);
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      this.camera.position.y += (Math.random() - 0.5) * 0.18;
+      this.camera.position.x += (Math.random() - 0.5) * 0.1;
+    }
     this.camera.lookAt(this.camLook);
     if (this.track.pretty) this.track.followSun(p.x, p.z);
   }
@@ -1814,6 +1829,11 @@ export class Race {
     this.camPos.lerp(want, a);
     this.camLook.lerp(look, 1 - Math.exp(-dt * 10));
     this.camera.position.copy(this.camPos);
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      this.camera.position.y += (Math.random() - 0.5) * 0.18;
+      this.camera.position.x += (Math.random() - 0.5) * 0.1;
+    }
     this.camera.lookAt(this.camLook);
     if (this.track.pretty) this.track.followSun(p.x, p.z);
     const fov = p.boostT > 0 ? 80 : 70;

@@ -3,7 +3,7 @@ import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIG
 import { COURSES, COURSE_ORDER, ARENA } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
-import { CUP } from './cup.js';
+import { CUPS, CUP_ORDER, CUP_PRIZE, cupOf } from './cup.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -406,7 +406,7 @@ export class Menus {
       mg.appendChild(this.card(name, sub, this.choice.mode === id, () => {
         this.choice.mode = id;
         this.save.settings.mode = id;
-        if (id === 'trial' && this.choice.course === 'cup') { this.choice.course = 'broad'; this.save.settings.course = 'broad'; }
+        if (id === 'trial' && cupOf(this.choice.course)) { this.choice.course = 'broad'; this.save.settings.course = 'broad'; }
         this.persist();
         this.renderKart();
       }));
@@ -414,20 +414,32 @@ export class Menus {
     const cg = $('#course-grid');
     cg.innerHTML = '';
     if (this.choice.mode === 'battle' || this.choice.mode === 'bigair') {
+      $('#cup-tabs').innerHTML = '';
       const best = (this.save.bestScore || {})[this.choice.mode];
       cg.appendChild(this.card(`🛹 ${ARENA.name}`, best ? `Your best: ${best} points` : ARENA.blurb, true, () => {}));
       this.renderDiff();
       return;
     }
-    const cupBest = (this.save.cups || {})[this.choice.difficulty];
-    const cupMedal = cupBest ? ` ${cupBest === 1 ? '🥇' : cupBest === 2 ? '🥈' : '🥉'}` : '';
-    if (this.choice.mode !== 'trial') cg.appendChild(this.card(`🏆 ${CUP.name}${cupMedal}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === 'cup', () => {
-      this.choice.course = 'cup';
-      this.save.settings.course = 'cup';
+    // Cup tabs, then the chosen cup's Grand Prix and its four courses.
+    const medal = (r) => (r ? ` ${r === 1 ? '🥇' : r === 2 ? '🥈' : '🥉'}` : '');
+    const cupTab = this.cupTab();
+    const tabs = $('#cup-tabs');
+    tabs.innerHTML = '';
+    for (const cid of CUP_ORDER) {
+      const d = CUPS[cid];
+      tabs.appendChild(this.card(`${d.icon} ${d.name}${medal(this.cupBest(cid))}`, '', cid === cupTab, () => {
+        this.choice.cupTab = cid;
+        this.renderKart();
+      }));
+    }
+    const def = CUPS[cupTab];
+    if (this.choice.mode !== 'trial') cg.appendChild(this.card(`🏆 ${def.name} Grand Prix${medal(this.cupBest(cupTab))}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === `cup:${cupTab}` || (this.choice.course === 'cup' && cupTab === 'cheesesteak'), () => {
+      this.choice.course = `cup:${cupTab}`;
+      this.save.settings.course = this.choice.course;
       this.persist();
       this.renderKart();
     }));
-    for (const id of COURSE_ORDER) {
+    for (const id of def.courses) {
       const c = COURSES[id];
       const best = this.save.bestLapMs[id];
       cg.appendChild(this.card(c.name, best ? `Best lap ${fmt(best / 1000)}` : c.blurb, id === this.choice.course, () => {
@@ -438,6 +450,20 @@ export class Menus {
       }));
     }
     this.renderDiff();
+  }
+
+  // Which cup's courses the course picker is showing.
+  cupTab() {
+    if (this.choice.cupTab && CUPS[this.choice.cupTab]) return this.choice.cupTab;
+    const c = cupOf(this.choice.course);
+    if (c) return c.id;
+    return CUP_ORDER.find((cid) => CUPS[cid].courses.includes(this.choice.course)) || 'cheesesteak';
+  }
+
+  cupBest(cid) {
+    const all = this.save.cupResults || {};
+    const byDiff = all[cid] || (cid === 'cheesesteak' ? this.save.cups : null) || {};
+    return byDiff[this.choice.difficulty];
   }
 
   renderDiff() {
@@ -714,6 +740,7 @@ export class Menus {
       $('#r-title').textContent = `Race ${cup.i} of ${cup.total}: ${me === 1 ? 'you won!' : `you finished ${ordinal(me)}`}`;
       $('#r-cup').classList.remove('hidden');
       $('#r-table').before($('#r-cup'));
+      const CUP = cup.def;
       $('#r-cup-title').textContent = cup.done ? `${CUP.name}: final standings` : `${CUP.name} standings`;
       $('#r-cup-table').innerHTML = cup.standings().map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td class="gain">+${r.gained}</td><td class="pts">${r.pts}</td></tr>`).join('');
       if (!cup.done) {
@@ -726,19 +753,22 @@ export class Menus {
         const confetti = rank === 1
           ? '<div class="confetti">' + Array.from({ length: 18 }, (_, i) => `<i style="left:${5 + i * 5.2}%;background:${['#f2c230', '#d42a2a', '#2b6cd1', '#1e8a4c'][i % 4]};animation-delay:${(i % 6) * 0.35}s"></i>`).join('') + '</div>'
           : '';
-        tr.innerHTML = `${confetti}<div class="cup">🏆</div><div class="label">${rank <= 3 ? `${tier[0].toUpperCase()}${tier.slice(1)} cup: ${ordinal(rank)} overall!` : `${ordinal(rank)} overall. No cup this time.`}</div>`;
+        tr.innerHTML = `${confetti}<div class="cup">${CUP.trophy || '🏆'}</div><div class="label">${rank <= 3 ? `${tier[0].toUpperCase()}${tier.slice(1)} cup: ${ordinal(rank)} overall!` : `${ordinal(rank)} overall. No cup this time.`}</div>`;
         $('#r-title').textContent = `${CUP.name} is over!`;
         const [who, line] = CUP.radio[rank <= 3 ? rank : 0];
         cupMsg += ` Jawn FM, ${who}: “${line}”`;
         $('#r-again').textContent = 'Race the Cup again';
         if (rank <= 3) {
-          const prize = CUP.prize[rank - 1];
+          const prize = CUP_PRIZE[rank - 1];
           this.save.coins = (this.save.coins || 0) + prize;
           cupMsg = ` Cup prize: +${prize} coins.`;
-          this.save.cups = this.save.cups || {};
-          const prev = this.save.cups[difficulty];
+          this.save.cupResults = this.save.cupResults || {};
+          if (!this.save.cupResults.cheesesteak && this.save.cups) this.save.cupResults.cheesesteak = { ...this.save.cups };
+          const mine = (this.save.cupResults[CUP.id] = this.save.cupResults[CUP.id] || {});
+          const prev = mine[difficulty];
           if (!prev || rank < prev) {
-            this.save.cups[difficulty] = rank;
+            mine[difficulty] = rank;
+            if (CUP.id === 'cheesesteak') { this.save.cups = this.save.cups || {}; this.save.cups[difficulty] = rank; }
             cupMsg += ` New best Cup on ${DIFFICULTIES[difficulty].name}!`;
           }
         }

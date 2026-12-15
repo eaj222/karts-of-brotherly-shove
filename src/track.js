@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { COURSES, ARENA } from './courses.js';
+import { surfaceTexture, buildOldCity, buildWissahickon, buildManayunk, buildReading, buildCrossers, makeCrowd } from './scenery2.js';
 import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken, buildCrate } from './models.js';
 
 export const ROAD_HALF = 10;
@@ -67,6 +68,11 @@ export class Track {
         return { s: this.nearest(Math.cos(a) * R, Math.sin(a) * R, -1).s, side: wallSide * this.outerSign };
       });
     }
+    // Bumpy cobbles, the creek ford and narrow spots like the covered bridge.
+    const sOf = ([x, z]) => this.nearest(x, z, -1).s;
+    this.roughZones = (course.rough || []).map(([a, b]) => [sOf(a), sOf(b)]);
+    this.fords = course.ford ? [sOf(course.ford)] : [];
+    this.narrows = course.coveredBridge ? [[...course.coveredBridge.map(sOf)].sort((a, b) => a - b).concat(course.roadHalf + 1.5)] : [];
     this.hazards = [];
     this.roadObs = []; // in-road blockers the AI steers around: {s, lat, r}
     this.obstacles = [];
@@ -314,6 +320,25 @@ export class Track {
     return ss > m[0] - pad && ss < m[1] + pad;
   }
 
+  inZone(s, a, b) {
+    const ss = this.wrapS(s);
+    return a <= b ? ss >= a && ss < b : ss >= a || ss < b;
+  }
+
+  roughAt(s) {
+    return this.roughZones.some(([a, b]) => this.inZone(s, a, b));
+  }
+
+  fordAt(s) {
+    return this.fords.some((f) => Math.abs(this.wrapS(s - f + this.length / 2) - this.length / 2) < 6);
+  }
+
+  // How far out the walls are here.
+  wallAt(s) {
+    for (const [a, b, w] of this.narrows) if (this.inZone(s, a, b)) return w;
+    return this.wall;
+  }
+
   inWash(s) {
     const ss = this.wrapS(s);
     return ss >= this.wash0 && ss < this.wash1;
@@ -334,7 +359,10 @@ export class Track {
       g.fillStyle = grad;
       g.fillRect(0, 0, w, h);
     });
-    scene.fog = night ? new THREE.Fog('#1c1d3d', 120, 480) : new THREE.Fog('#d9e6ec', 160, 560);
+    const indoor = !!this.course.indoor;
+    const forest = !!this.course.forest;
+    scene.fog = night ? new THREE.Fog('#1c1d3d', 120, 480) : indoor ? new THREE.Fog('#3a2e22', 90, 260) : forest ? new THREE.Fog('#b9d1b0', 90, 380) : new THREE.Fog('#d9e6ec', 160, 560);
+    if (indoor) scene.background = new THREE.Color('#2a2119');
     scene.add(night
       ? new THREE.HemisphereLight('#8ea4ff', '#2a2433', pretty ? 0.75 : 1.05)
       : new THREE.HemisphereLight('#dff1ff', '#7a6a55', pretty ? 1.15 : 1.7));
@@ -342,6 +370,7 @@ export class Track {
       ? new THREE.DirectionalLight('#b9c8ff', pretty ? 1.4 : 1.1)
       : new THREE.DirectionalLight('#fff0d6', pretty ? 2.6 : 2.0);
     sun.position.set(-120, 200, 80);
+    if (indoor) { sun.intensity *= 0.35; scene.add(new THREE.AmbientLight('#ffe2b8', pretty ? 1.1 : 1.4)); }
     scene.add(sun, sun.target);
     this.sun = sun;
     if (pretty) {
@@ -355,7 +384,7 @@ export class Track {
       sun.shadow.bias = -0.0006;
       sun.shadow.normalBias = 0.03;
     }
-    this.buildSky(scene);
+    if (!indoor) this.buildSky(scene);
 
     const c = this.course;
     this.buildGround(scene);
@@ -369,8 +398,8 @@ export class Track {
     if (c.market) this.buildMarket(scene);
     this.buildKickers(scene);
     if (!c.noHomes) this.buildRowhomes(scene);
-    if (!c.arena) {
-      this.buildLamps(scene);
+    if (!c.arena && !c.indoor) {
+      if (!c.forest) this.buildLamps(scene);
       this.buildTrees(scene);
     }
     if (c.medianCars) this.buildMedianCars(scene);
@@ -380,6 +409,11 @@ export class Track {
     if (c.crates) this.buildCrates(scene);
     if (c.scenery === 'parkway') this.buildParkway(scene);
     if (c.scenery === 'boathouse') this.buildBoathouseRow(scene);
+    if (c.scenery === 'oldcity') buildOldCity(this, scene);
+    if (c.scenery === 'wissahickon') buildWissahickon(this, scene);
+    if (c.scenery === 'manayunk') buildManayunk(this, scene);
+    if (c.scenery === 'reading') buildReading(this, scene);
+    if (c.crowds) buildCrossers(this, scene, c.crowds, 'crowd', makeCrowd, 11);
     if (c.geese) this.buildGeese(scene);
     if (c.cones) this.buildCones(scene);
     this.buildPads(scene);
@@ -538,7 +572,7 @@ export class Track {
     // Hole over the pit so you can see down into it.
     if (this.course.ramp) this.pitHole(shape);
     const geo = new THREE.ShapeGeometry(shape);
-    const groundColor = this.course.scenery === 'market' ? '#8a8a7a' : '#7e8a6a';
+    const groundColor = this.course.groundColor || (this.course.scenery === 'market' ? '#8a8a7a' : this.course.forest ? '#4f6b3a' : this.course.indoor ? '#5a4a3a' : '#7e8a6a');
     const ground = new THREE.Mesh(geo, mat(groundColor));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.05;
@@ -640,7 +674,7 @@ export class Track {
       g.fillRect(w - 11, 0, 5, h);
     });
     roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
-    const floorTex = this.course.arena ? concreteTexture() : roadTex;
+    const floorTex = this.course.arena ? concreteTexture() : this.course.surface ? surfaceTexture(this.course.surface) : roadTex;
     const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: floorTex }), 14, true, (s) => this.onSteps(s));
     scene.add(road);
 
@@ -653,7 +687,7 @@ export class Track {
     });
     walkTex.wrapS = walkTex.wrapT = THREE.RepeatWrapping;
     walkTex.repeat.set(4, 1);
-    const walkMat = new THREE.MeshLambertMaterial({ map: walkTex });
+    const walkMat = this.course.forest ? mat('#5f8a3f') : new THREE.MeshLambertMaterial({ map: walkTex });
     if (this.course.arena) return;
     scene.add(this.ribbon(this.roadHalf, this.wall + 2, 0.12, walkMat, 4));
     scene.add(this.ribbon(-this.wall - 2, -this.roadHalf, 0.12, walkMat, 4));
@@ -1045,7 +1079,9 @@ export class Track {
       if (Math.hypot(x - this.stadiumCenter.x, z - this.stadiumCenter.y) < 120) return false;
       const cc = this.course;
       if (cc.river != null && x < cc.river + 40) return false;
-      if (this.hmap && this.hAt(x, z) > 0.3) return false;
+      if (this.hmap && this.hAt(x, z) > 0.3 && !cc.homesOnHills) return false;
+      if (cc.canal != null && x < cc.canal + 14) return false;
+      if (cc.keepClear && cc.keepClear.some(([kx, kz, kr]) => Math.hypot(x - kx, z - kz) < kr)) return false;
       if (cc.museum && Math.hypot(x - cc.museum[0], z - cc.museum[1]) < 130) return false;
       if (cc.fountain && Math.hypot(x - cc.fountain[0], z - cc.fountain[1]) < 45) return false;
       const k = cellKey(x, z);
@@ -1266,7 +1302,8 @@ export class Track {
 
   // ---------- Italian Market ----------
   buildMarket(scene) {
-    const [m0, m1] = this.course.market;
+    const m0 = this.course.market[0];
+    const m1 = Math.min(this.course.market[1], this.length - 12);
     const stripe = (a, b) => {
       const t = canvasTexture(64, 16, (g, w, h) => {
         for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect((i * w) / 8, 0, w / 8, h); }
@@ -1277,7 +1314,7 @@ export class Track {
     const produce = ['#d9452b', '#f2c230', '#5aab45', '#7a2bd1', '#ff8a1a', '#3f8a35', '#b5162b'];
     const wood = mat('#9a6a3a');
     const pole = mat('#3a3a3a');
-    const shopNames = ['PRODUCE', 'CHEESE', 'FISH', 'SPICES', 'PASTA', 'BUTCHER', 'BAKERY', 'COFFEE', 'OLIVES', 'CANNOLI'];
+    const shopNames = this.course.shopNames || ['PRODUCE', 'CHEESE', 'FISH', 'SPICES', 'PASTA', 'BUTCHER', 'BAKERY', 'COFFEE', 'OLIVES', 'CANNOLI'];
     let n = 0;
     const kick = (s) => this.kickers.some((k) => s > k.s0 - 26 && s < k.s1 + 14);
     for (let s = m0; s < m1; s += 9) {
@@ -1330,7 +1367,7 @@ export class Track {
     const arch = new THREE.Group();
     arch.add(box(0.8, 9, 0.8, '#3a3a3a', -this.wall + 1, 4.5, 0));
     arch.add(box(0.8, 9, 0.8, '#3a3a3a', this.wall - 1, 4.5, 0));
-    const banner = sign('9TH STREET ITALIAN MARKET', 2 * this.wall - 3, 2.2, { w: 1024, h: 110, bg: '#1e8a4c', fg: '#ffffff', font: 'bold 60px Georgia, serif', border: '#d9452b' });
+    const banner = sign(this.course.marketBanner || '9TH STREET ITALIAN MARKET', 2 * this.wall - 3, 2.2, { w: 1024, h: 110, bg: '#1e8a4c', fg: '#ffffff', font: 'bold 60px Georgia, serif', border: '#d9452b' });
     banner.position.set(0, 8.2, 0);
     banner.rotation.y = Math.PI;
     arch.add(banner);
