@@ -3,14 +3,8 @@
 // the subway-construction jump.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken } from './models.js';
-
-const CTRL = [
-  [0, 260], [0, 120], [0, -40], [0, -200], [-10, -300],
-  [-60, -360], [-50, -440], [10, -480], [80, -450], [100, -380],
-  [150, -320], [190, -230], [200, -120], [200, 0], [200, 120], [190, 230],
-  [150, 320], [80, 360], [20, 330],
-];
+import { COURSES } from './courses.js';
+import { dotTexture, mat, box, canvasTexture, textTexture, sign, buildBell, buildBetsy, buildCar, buildBus, buildBag, buildToken, buildCrate } from './models.js';
 
 export const ROAD_HALF = 10;
 export const WALL = 21;
@@ -23,7 +17,11 @@ const KICK_LEN = 8;
 export const KICK_H = 1.8;
 
 export class Track {
-  constructor() {
+  constructor(course = COURSES.broad) {
+    this.course = course;
+    this.roadHalf = course.roadHalf;
+    this.wall = course.wall;
+    const CTRL = course.ctrl;
     this.curve = new THREE.CatmullRomCurve3(CTRL.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, 'centripetal');
     this.length = this.curve.getLength();
     this.seg = this.length / N;
@@ -41,18 +39,22 @@ export class Track {
       this.tz[i] = t.z / l;
     }
     // Feature positions, in meters along the track.
-    this.ramp0 = this.nearest(200, 8, -1).s;
+    // Set pieces that a course doesn't have sit far off the loop.
+    const NONE = -1e5;
+    this.ramp0 = course.ramp ? this.nearest(course.ramp[0], course.ramp[1], -1).s : NONE;
     this.ramp1 = this.ramp0 + RAMP_LEN;
     this.pit1 = this.ramp1 + PIT_LEN;
-    this.wash0 = this.nearest(200, -72, -1).s;
+    this.wash0 = course.wash ? this.nearest(course.wash[0], course.wash[1], -1).s : NONE;
     this.wash1 = this.wash0 + 22;
-    // Small plywood kicker ramps, each with boost pads in front.
-    this.kickers = [520, 1015].map((k0) => ({ s0: k0, s1: k0 + KICK_LEN }));
-    this.hallCenter = new THREE.Vector2(
-      CTRL.slice(4, 10).reduce((a, c) => a + c[0], 0) / 6,
-      CTRL.slice(4, 10).reduce((a, c) => a + c[1], 0) / 6,
-    );
-    this.stadiumCenter = new THREE.Vector2(95, 480);
+    // Small kicker ramps, each with boost pads in front.
+    this.kickers = (course.kickers || []).map((k0) => ({ s0: k0, s1: k0 + KICK_LEN }));
+    const hc = course.hall ? CTRL.slice(4, 10) : null;
+    this.hallCenter = hc
+      ? new THREE.Vector2(hc.reduce((a, c) => a + c[0], 0) / 6, hc.reduce((a, c) => a + c[1], 0) / 6)
+      : new THREE.Vector2(1e6, 1e6);
+    this.stadiumCenter = course.stadium ? new THREE.Vector2(...course.stadium) : new THREE.Vector2(1e6, 1e6);
+    this.hazards = [];
+    this.roadObs = []; // in-road blockers the AI steers around: {s, lat, r}
     this.obstacles = [];
     this.itemSlots = [];
     this.tokenSpots = [];
@@ -130,6 +132,13 @@ export class Track {
     return ss >= this.ramp1 && ss < this.pit1;
   }
 
+  inMarket(s, pad = 0) {
+    const m = this.course.market;
+    if (!m) return false;
+    const ss = this.wrapS(s);
+    return ss > m[0] - pad && ss < m[1] + pad;
+  }
+
   inWash(s) {
     const ss = this.wrapS(s);
     return ss >= this.wash0 && ss < this.wash1;
@@ -167,20 +176,24 @@ export class Track {
     }
     this.buildSky(scene);
 
+    const c = this.course;
     this.buildGround(scene);
     this.buildRoad(scene);
     this.buildStart(scene);
-    this.buildCityHall(scene);
-    this.buildStadium(scene);
-    this.buildCarWash(scene);
-    this.buildPit(scene);
+    if (c.hall) this.buildCityHall(scene);
+    if (c.stadium) this.buildStadium(scene);
+    if (c.wash) this.buildCarWash(scene);
+    if (c.ramp) this.buildPit(scene);
+    if (c.market) this.buildMarket(scene);
     this.buildKickers(scene);
     this.buildRowhomes(scene);
     this.buildLamps(scene);
     this.buildTrees(scene);
-    this.buildMedianCars(scene);
-    this.buildBuses(scene);
-    this.buildHydrant(scene);
+    if (c.medianCars) this.buildMedianCars(scene);
+    if (c.buses) this.buildBuses(scene);
+    if (c.hydrant) this.buildHydrant(scene);
+    if (c.barrels) this.buildBarrels(scene);
+    if (c.crates) this.buildCrates(scene);
     this.buildPads(scene);
     this.placePickups(scene);
     this.mergeStatic(scene);
@@ -272,10 +285,19 @@ export class Track {
     shape.lineTo(-700, 900);
     shape.closePath();
     // Hole over the pit so you can see down into it.
+    if (this.course.ramp) this.pitHole(shape);
+    const geo = new THREE.ShapeGeometry(shape);
+    const ground = new THREE.Mesh(geo, mat(this.course.scenery === 'market' ? '#8a8a7a' : '#7e8a6a'));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.05;
+    scene.add(ground);
+  }
+
+  pitHole(shape) {
     const a = this.frame(this.ramp1);
     const b = this.frame(this.pit1);
     const hole = new THREE.Path();
-    const w = WALL + 6;
+    const w = this.wall + 6;
     const pts = [
       [a.x + a.nx * w, a.z + a.nz * w], [b.x + b.nx * w, b.z + b.nz * w],
       [b.x - b.nx * w, b.z - b.nz * w], [a.x - a.nx * w, a.z - a.nz * w],
@@ -285,11 +307,6 @@ export class Track {
     pts.slice(1).forEach((p) => hole.lineTo(p[0], -p[1]));
     hole.closePath();
     shape.holes.push(hole);
-    const geo = new THREE.ShapeGeometry(shape);
-    const ground = new THREE.Mesh(geo, mat('#7e8a6a'));
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.05;
-    scene.add(ground);
   }
 
   ribbon(latA, latB, y0, material, vScale, skipPit = true) {
@@ -341,7 +358,7 @@ export class Track {
       g.fillRect(w - 11, 0, 5, h);
     });
     roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
-    const road = this.ribbon(-ROAD_HALF, ROAD_HALF, 0.02, new THREE.MeshLambertMaterial({ map: roadTex }), 14);
+    const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: roadTex }), 14);
     scene.add(road);
 
     const walkTex = canvasTexture(64, 64, (g, w, h) => {
@@ -354,15 +371,19 @@ export class Track {
     walkTex.wrapS = walkTex.wrapT = THREE.RepeatWrapping;
     walkTex.repeat.set(4, 1);
     const walkMat = new THREE.MeshLambertMaterial({ map: walkTex });
-    scene.add(this.ribbon(ROAD_HALF, WALL + 2, 0.12, walkMat, 4));
-    scene.add(this.ribbon(-WALL - 2, -ROAD_HALF, 0.12, walkMat, 4));
-    scene.add(this.ribbon(ROAD_HALF, ROAD_HALF + 0.4, 0.2, mat('#d8d4c8'), 4));
-    scene.add(this.ribbon(-ROAD_HALF - 0.4, -ROAD_HALF, 0.2, mat('#d8d4c8'), 4));
+    scene.add(this.ribbon(this.roadHalf, this.wall + 2, 0.12, walkMat, 4));
+    scene.add(this.ribbon(-this.wall - 2, -this.roadHalf, 0.12, walkMat, 4));
+    scene.add(this.ribbon(this.roadHalf, this.roadHalf + 0.4, 0.2, mat('#d8d4c8'), 4));
+    scene.add(this.ribbon(-this.roadHalf - 0.4, -this.roadHalf, 0.2, mat('#d8d4c8'), 4));
 
-    // Ramp sides, so the jump reads as a solid wedge.
+    if (this.course.ramp) this.buildRampSides(scene);
+  }
+
+  // Ramp sides, so the jump reads as a solid wedge.
+  buildRampSides(scene) {
     const sidePos = [];
     const steps = 8;
-    for (const lat of [-WALL - 2, WALL + 2]) {
+    for (const lat of [-this.wall - 2, this.wall + 2]) {
       for (let k = 0; k < steps; k++) {
         const sa = this.ramp0 + (RAMP_LEN * k) / steps;
         const sb = this.ramp0 + (RAMP_LEN * (k + 1)) / steps;
@@ -376,7 +397,7 @@ export class Track {
       }
     }
     const fEnd = this.frame(this.ramp1 - 0.01);
-    const l = WALL + 2;
+    const l = this.wall + 2;
     const e1 = [fEnd.x + fEnd.nx * l, fEnd.z + fEnd.nz * l];
     const e2 = [fEnd.x - fEnd.nx * l, fEnd.z - fEnd.nz * l];
     sidePos.push(e1[0], -12, e1[1], e2[0], -12, e2[1], e1[0], RAMP_H, e1[1], e2[0], -12, e2[1], e2[0], RAMP_H, e2[1], e1[0], RAMP_H, e1[1]);
@@ -396,16 +417,16 @@ export class Track {
         }
       }
     });
-    const line = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF * 2, 2), new THREE.MeshBasicMaterial({ map: checker }));
+    const line = new THREE.Mesh(new THREE.PlaneGeometry(this.roadHalf * 2, 2), new THREE.MeshBasicMaterial({ map: checker }));
     line.rotation.x = -Math.PI / 2;
     line.rotation.z = -Math.atan2(f.tx, f.tz) + Math.PI;
     line.position.set(f.x, 0.05, f.z);
     scene.add(line);
 
     const arch = new THREE.Group();
-    arch.add(box(1.2, 10, 1.2, '#2b2b2b', -WALL + 2, 5, 0));
-    arch.add(box(1.2, 10, 1.2, '#2b2b2b', WALL - 2, 5, 0));
-    const banner = sign('KARTS OF BROTHERLY SHOVE', 2 * WALL - 4, 2.6, { w: 1024, h: 128, bg: '#004c54', fg: '#ffffff', font: 'bold 64px system-ui, sans-serif', border: '#f2c230' });
+    arch.add(box(1.2, 10, 1.2, '#2b2b2b', -this.wall + 2, 5, 0));
+    arch.add(box(1.2, 10, 1.2, '#2b2b2b', this.wall - 2, 5, 0));
+    const banner = sign('KARTS OF BROTHERLY SHOVE', 2 * this.wall - 4, 2.6, { w: 1024, h: 128, bg: '#004c54', fg: '#ffffff', font: 'bold 64px system-ui, sans-serif', border: '#f2c230' });
     banner.position.set(0, 9.2, 0);
     banner.rotation.y = Math.PI;
     arch.add(banner);
@@ -414,7 +435,9 @@ export class Track {
     scene.add(arch);
 
     // Liberty Bell on the right of the grid, Betsy Ross on the left.
-    const bp = this.point(-6, 15);
+    const side = this.roadHalf + (this.wall - this.roadHalf) / 2 + 0.5;
+    // On narrow streets push the bell back so racers can't clip it.
+    const bp = this.point(-6, Math.max(side, this.roadHalf + 4.2));
     this.bell = buildBell();
     this.bell.userData.dynamic = true;
     this.bell.position.set(bp.x, 0.1, bp.z);
@@ -422,7 +445,7 @@ export class Track {
     scene.add(this.bell);
     this.obstacles.push({ x: bp.x, z: bp.z, r: 2.8, kind: 'bell' });
 
-    const rp = this.point(4, -15);
+    const rp = this.point(4, -side);
     this.betsy = buildBetsy();
     this.betsy.userData.dynamic = true;
     this.betsy.position.set(rp.x, 0.1, rp.z);
@@ -435,7 +458,7 @@ export class Track {
     const c = this.hallCenter;
     let minD = Infinity;
     for (let i = 0; i < N; i++) minD = Math.min(minD, Math.hypot(this.px[i] - c.x, this.pz[i] - c.y));
-    const size = Math.min(56, (minD - WALL - 6) * 1.35);
+    const size = Math.min(56, (minD - this.wall - 6) * 1.35);
     const g = new THREE.Group();
     const stone = '#e6dcc2';
     const facade = canvasTexture(256, 128, (ctx, w, h) => {
@@ -503,7 +526,7 @@ export class Track {
     hat.position.y = 100.5;
     g.add(hat);
     // Plaza
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(minD - WALL - 2, 40), mat('#cfc8b4'));
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(minD - this.wall - 2, 40), mat('#cfc8b4'));
     plaza.rotation.x = -Math.PI / 2;
     plaza.position.y = 0.02;
     g.add(plaza);
@@ -546,7 +569,7 @@ export class Track {
     const f = this.frame(mid);
     const len = this.wash1 - this.wash0;
     const g = new THREE.Group();
-    const w = WALL + 1;
+    const w = this.wall + 1;
     g.add(box(1, 7, len, '#3f7fbf', -w, 3.5, 0));
     g.add(box(1, 7, len, '#3f7fbf', w, 3.5, 0));
     g.add(box(2 * w + 1, 1, len, '#2f5f9f', 0, 7.5, 0));
@@ -564,7 +587,7 @@ export class Track {
     brushTex.wrapS = THREE.RepeatWrapping;
     brushTex.repeat.set(3, 1);
     const brushMat = new THREE.MeshLambertMaterial({ map: brushTex });
-    for (const lat of [-ROAD_HALF - 1.2, ROAD_HALF + 1.2]) {
+    for (const lat of [-this.roadHalf - 1.2, this.roadHalf + 1.2]) {
       for (const z of [-len / 4, len / 4]) {
         const b = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 6, 12), brushMat);
         b.position.set(lat, 3.2, z);
@@ -573,7 +596,7 @@ export class Track {
         brushes.push({ m: b, axis: 'y' });
       }
     }
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2 * ROAD_HALF, 12), brushMat);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2 * this.roadHalf, 12), brushMat);
     top.rotation.z = Math.PI / 2;
     top.position.set(0, 6, 0);
     top.userData.dynamic = true;
@@ -601,7 +624,7 @@ export class Track {
     const count = 500;
     const dp = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      dp[i * 3] = (Math.random() - 0.5) * 2 * ROAD_HALF;
+      dp[i * 3] = (Math.random() - 0.5) * 2 * this.roadHalf;
       dp[i * 3 + 1] = Math.random() * 7;
       dp[i * 3 + 2] = (Math.random() - 0.5) * len;
     }
@@ -612,7 +635,7 @@ export class Track {
     // Foam blobs
     for (let i = 0; i < 26; i++) {
       const foam = new THREE.Mesh(new THREE.SphereGeometry(0.4 + Math.random() * 0.6, 8, 6), mat('#ffffff'));
-      foam.position.set((Math.random() - 0.5) * 2 * (ROAD_HALF + 2), 0.2, (Math.random() - 0.5) * len);
+      foam.position.set((Math.random() - 0.5) * 2 * (this.roadHalf + 2), 0.2, (Math.random() - 0.5) * len);
       foam.scale.y = 0.5;
       g.add(foam);
     }
@@ -636,7 +659,7 @@ export class Track {
     const b = this.frame(this.pit1);
     const mid = this.frame((this.ramp1 + this.pit1) / 2);
     const g = new THREE.Group();
-    const w = WALL + 6;
+    const w = this.wall + 6;
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     g.add(box(2 * w, 0.5, len, '#2a2018', 0, -12, 0));
     g.add(box(0.5, 12, len, '#5a4030', -w, -6, 0));
@@ -654,16 +677,16 @@ export class Track {
     });
     for (const side of [-1, 1]) {
       const bar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.2, len), new THREE.MeshLambertMaterial({ map: stripe }));
-      bar.position.set(side * (WALL + 3), 0.6, 0);
+      bar.position.set(side * (this.wall + 3), 0.6, 0);
       g.add(bar);
     }
     const s = sign('SUBWAY WORK AHEAD: JUMP IT!', 18, 2.2, { w: 1024, h: 128, bg: '#ff6a00', fg: '#111', font: 'bold 64px system-ui, sans-serif' });
-    s.position.set(WALL + 4, 4, -len / 2 - 40);
+    s.position.set(this.wall + 4, 4, -len / 2 - 40);
     s.rotation.y = Math.PI;
     g.add(s);
     // A crane for flavor
-    g.add(box(1.2, 26, 1.2, '#f2c230', WALL + 10, 13, 0));
-    g.add(box(1, 1, 26, '#f2c230', WALL + 10, 26, -8));
+    g.add(box(1.2, 26, 1.2, '#f2c230', this.wall + 10, 13, 0));
+    g.add(box(1, 1, 26, '#f2c230', this.wall + 10, 26, -8));
     g.position.set(mid.x, 0, mid.z);
     g.rotation.y = Math.atan2(mid.tx, mid.tz);
     scene.add(g);
@@ -728,8 +751,9 @@ export class Track {
     const occupied = new Map();
     const cellKey = (x, z) => `${Math.floor(x / 6)},${Math.floor(z / 6)}`;
     const clear = (x, z) => {
+      const clearR = this.wall + 8;
       for (let i = 0; i < N; i += 2) {
-        if ((x - this.px[i]) ** 2 + (z - this.pz[i]) ** 2 < 29 * 29) return false;
+        if ((x - this.px[i]) ** 2 + (z - this.pz[i]) ** 2 < clearR * clearR) return false;
       }
       if (Math.hypot(x - this.hallCenter.x, z - this.hallCenter.y) < 110) return false;
       if (Math.hypot(x - this.stadiumCenter.x, z - this.stadiumCenter.y) < 120) return false;
@@ -741,12 +765,12 @@ export class Track {
       if (this.inWash(s) || this.inWash(s + 10) || (s > this.ramp0 - 20 && s < this.pit1 + 10)) continue;
       const f = this.frame(s);
       for (const sd of [-1, 1]) {
-        for (const lat of [31, 45]) {
+        for (const lat of [this.wall + 10, this.wall + 24]) {
           const x = f.x + f.nx * lat * sd;
           const z = f.z + f.nz * lat * sd;
           if (!clear(x, z)) continue;
           occupied.set(cellKey(x, z), true);
-          spots.push({ x, z, rot: Math.atan2(-f.nx * sd, -f.nz * sd), back: lat > 40 });
+          spots.push({ x, z, rot: Math.atan2(-f.nx * sd, -f.nz * sd), back: lat > this.wall + 20 });
         }
       }
     }
@@ -790,7 +814,7 @@ export class Track {
     const spots = [];
     for (let s = 5; s < this.length; s += 32) {
       if (this.inWash(s) || (s > this.ramp0 - 4 && s < this.pit1 + 4)) continue;
-      for (const sd of [-1, 1]) spots.push(this.point(s, sd * (WALL + 0.5)));
+      for (const sd of [-1, 1]) spots.push(this.point(s, sd * (this.wall + 0.5)));
     }
     const pole = new THREE.CylinderGeometry(0.15, 0.2, 7, 6);
     pole.translate(0, 3.5, 0);
@@ -811,8 +835,9 @@ export class Track {
     const spots = [];
     for (let s = 20; s < this.length - 20; s += 46) {
       if (this.inWash(s) || this.inWash(s + 8) || (s > this.ramp0 - 30 && s < this.pit1 + 10)) continue;
+      if (this.inMarket(s, 20) || this.kickers.some((k) => s > k.s0 - 20 && s < k.s1 + 30)) continue;
       for (const sd of [-1, 1]) {
-        const lat = sd * (WALL - 3);
+        const lat = sd * (this.wall - 3);
         const p = this.point(s, lat);
         if (Math.hypot(p.x - this.hallCenter.x, p.z - this.hallCenter.y) < 75) continue;
         spots.push(p);
@@ -840,8 +865,9 @@ export class Track {
 
   buildMedianCars(scene) {
     const colors = ['#d9452b', '#2b6cd1', '#f4f4f4', '#222222', '#1e8a4c', '#8a8a8a', '#f2c230', '#5a2b7a'];
-    const s0 = this.nearest(0, 185, -1).s;
-    const s1 = this.nearest(0, -185, -1).s;
+    const [m0, m1] = this.course.medianCars;
+    const s0 = this.nearest(m0[0], m0[1], -1).s;
+    const s1 = this.nearest(m1[0], m1[1], -1).s;
     const avoid = [this.nearest(0, 140, -1).s, this.nearest(0, -230, -1).s];
     for (let s = s0; s < s1; s += 6.5) {
       if (avoid.some((a) => Math.abs(a - s) < 18)) continue;
@@ -855,14 +881,14 @@ export class Track {
       for (const k of [-1.3, 1.3]) this.obstacles.push({ x: f.x + f.tx * k, z: f.z + f.tz * k, r: 1.25, kind: 'car' });
     }
     const sg = sign('DOUBLE PARKING: CENTER LANE ONLY', 12, 1.4, { w: 1024, h: 120, bg: '#ffffff', fg: '#111', font: 'bold 54px system-ui, sans-serif', border: '#111' });
-    const p = this.point(s0 - 10, -(WALL - 1));
+    const p = this.point(s0 - 10, -(this.wall - 1));
     sg.position.set(p.x, 4.5, p.z);
     sg.rotation.y = p.heading + Math.PI;
     scene.add(sg);
   }
 
   buildBuses(scene) {
-    for (const [x, z, phase] of [[0, -110, 0], [200, 170, 3]]) {
+    for (const [x, z, phase] of this.course.buses) {
       const s = this.nearest(x, z, -1).s;
       const bus = buildBus();
       bus.userData.dynamic = true;
@@ -894,7 +920,7 @@ export class Track {
   }
 
   buildHydrant(scene) {
-    const p = this.point(this.nearest(0, -150, -1).s, -(ROAD_HALF + 2));
+    const p = this.point(this.nearest(this.course.hydrant[0], this.course.hydrant[1], -1).s, -(this.roadHalf + 2));
     const h = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.4, 1.1, 8), mat('#d9452b'));
     h.position.set(p.x, 0.6, p.z);
     scene.add(h);
@@ -921,6 +947,182 @@ export class Track {
     });
   }
 
+  // ---------- Italian Market ----------
+  buildMarket(scene) {
+    const [m0, m1] = this.course.market;
+    const stripe = (a, b) => {
+      const t = canvasTexture(64, 16, (g, w, h) => {
+        for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? a : b; g.fillRect((i * w) / 8, 0, w / 8, h); }
+      });
+      return new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide });
+    };
+    const awnings = [stripe('#1e8a4c', '#f4f4f4'), stripe('#d9452b', '#f4f4f4'), stripe('#2b6cd1', '#f4f4f4'), stripe('#f2c230', '#d9452b')];
+    const produce = ['#d9452b', '#f2c230', '#5aab45', '#7a2bd1', '#ff8a1a', '#3f8a35', '#b5162b'];
+    const wood = mat('#9a6a3a');
+    const pole = mat('#3a3a3a');
+    const shopNames = ['PRODUCE', 'CHEESE', 'FISH', 'SPICES', 'PASTA', 'BUTCHER', 'BAKERY', 'COFFEE', 'OLIVES', 'CANNOLI'];
+    let n = 0;
+    const kick = (s) => this.kickers.some((k) => s > k.s0 - 26 && s < k.s1 + 14);
+    for (let s = m0; s < m1; s += 9) {
+      if (kick(s)) continue;
+      const f = this.frame(s);
+      const yaw = Math.atan2(f.tx, f.tz);
+      for (const sd of [-1, 1]) {
+        n++;
+        const g = new THREE.Group();
+        const lat = sd * (this.roadHalf + 3.4);
+        g.position.set(f.x + f.nx * lat, 0, f.z + f.nz * lat);
+        g.rotation.y = yaw + (sd > 0 ? Math.PI / 2 : -Math.PI / 2);
+        // Local frame: +z points at the road.
+        const table = new THREE.Mesh(new THREE.BoxGeometry(6, 1, 2.4), wood);
+        table.position.y = 0.6;
+        g.add(table);
+        for (let i = 0; i < 6; i++) {
+          const heap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.35, 0.9), mat(produce[(n + i) % produce.length]));
+          heap.position.set(-2.5 + i, 1.28, (i % 2) * 0.8 - 0.4);
+          heap.rotation.y = 0.3 * (i % 3);
+          g.add(heap);
+        }
+        // Striped awning reaching out over the curb
+        const aw = new THREE.Mesh(new THREE.PlaneGeometry(6.6, 4.6), awnings[n % awnings.length]);
+        aw.position.set(0, 3.6, 0.6);
+        aw.rotation.x = -Math.PI / 2 + 0.35;
+        g.add(aw);
+        for (const px of [-3.1, 3.1]) {
+          const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.4, 6), pole);
+          p.position.set(px, 1.7, 2.2);
+          g.add(p);
+        }
+        if (n % 3 === 0) {
+          const sg = sign(shopNames[(n / 3) % shopNames.length | 0], 6, 1.2, { w: 512, h: 100, bg: '#f4ecd8', fg: '#7a1f2b', font: 'bold 64px Georgia, serif', border: '#7a1f2b' });
+          sg.position.set(0, 6.2, -this.wall + this.roadHalf - 5.5);
+          g.add(sg);
+        }
+        scene.add(g);
+        // The stall blocks the sidewalk.
+        for (const off of [-2, 0, 2]) {
+          const q = this.point(s + off, lat);
+          this.obstacles.push({ x: q.x, z: q.z, r: 1.3, kind: 'stall' });
+        }
+      }
+      // Strings of lights across the street
+      if (Math.round((s - m0) / 9) % 5 === 0) this.lightString(scene, s);
+    }
+    // Market gateway banner
+    const f = this.frame(m0 - 6);
+    const arch = new THREE.Group();
+    arch.add(box(0.8, 9, 0.8, '#3a3a3a', -this.wall + 1, 4.5, 0));
+    arch.add(box(0.8, 9, 0.8, '#3a3a3a', this.wall - 1, 4.5, 0));
+    const banner = sign('9TH STREET ITALIAN MARKET', 2 * this.wall - 3, 2.2, { w: 1024, h: 110, bg: '#1e8a4c', fg: '#ffffff', font: 'bold 60px Georgia, serif', border: '#d9452b' });
+    banner.position.set(0, 8.2, 0);
+    banner.rotation.y = Math.PI;
+    arch.add(banner);
+    arch.position.set(f.x, 0, f.z);
+    arch.rotation.y = Math.atan2(f.tx, f.tz);
+    scene.add(arch);
+    // Crate jump dressing: crate stacks either side of the kicker
+    for (const k of this.kickers) {
+      for (const sd of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const q = this.point(k.s0 + i * 2, sd * (this.roadHalf + 1.2));
+          const c = buildCrate(produce[(i + (sd > 0 ? 2 : 0)) % produce.length]);
+          c.position.set(q.x, 0.45, q.z);
+          c.rotation.y = q.heading + i * 0.2;
+          scene.add(c);
+          const c2 = buildCrate(produce[(i + 3) % produce.length]);
+          c2.position.set(q.x, 1.35, q.z);
+          c2.rotation.y = q.heading - i * 0.25;
+          scene.add(c2);
+        }
+      }
+    }
+  }
+
+  lightString(scene, s) {
+    const f = this.frame(s);
+    const bulbs = new THREE.Group();
+    const colors = ['#ffd23f', '#ff6a6a', '#7fd6ff', '#7dff7d'];
+    for (let i = 0; i <= 16; i++) {
+      const a = i / 16;
+      const lat = -this.wall + a * this.wall * 2;
+      const y = 7.5 - Math.sin(a * Math.PI) * 1.6;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), mat(colors[i % 4], { emissive: colors[i % 4] }));
+      b.position.set(f.x + f.nx * lat, y, f.z + f.nz * lat);
+      bulbs.add(b);
+    }
+    scene.add(bulbs);
+  }
+
+  buildBarrels(scene) {
+    const fireMat = new THREE.MeshBasicMaterial({ color: '#ff8a1a', transparent: true, opacity: 0.9 });
+    const fires = [];
+    for (const [x, z, lat] of this.course.barrels) {
+      const s = this.nearest(x, z, -1).s;
+      const p = this.point(s, lat);
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.4, 12), mat('#5a3a2a'));
+      barrel.position.set(p.x, 0.7, p.z);
+      scene.add(barrel);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.61, 0.05, 6, 16), mat('#3a2a1a'));
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(p.x, 1.0, p.z);
+      scene.add(ring);
+      const fire = new THREE.Group();
+      fire.userData.dynamic = true;
+      for (let i = 0; i < 3; i++) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.35 - i * 0.08, 1.1 + i * 0.3, 7), i ? new THREE.MeshBasicMaterial({ color: i === 1 ? '#ffd23f' : '#ff4a1a', transparent: true, opacity: 0.85 }) : fireMat);
+        c.position.set((i - 1) * 0.18, 1.8, (i % 2) * 0.15);
+        c.userData.noShadow = true;
+        fire.add(c);
+      }
+      fire.position.set(p.x, 0, p.z);
+      scene.add(fire);
+      fires.push(fire);
+      this.obstacles.push({ x: p.x, z: p.z, r: 0.8, kind: 'barrel' });
+      this.roadObs.push({ s, lat, r: 0.8 });
+    }
+    this.animated.push((dt, t) => {
+      fires.forEach((f, i) => f.children.forEach((c, k) => {
+        c.scale.y = 0.8 + Math.abs(Math.sin(t * (9 + k * 3) + i)) * 0.5;
+        c.rotation.y += dt * (2 + k);
+      }));
+    });
+  }
+
+  // Produce crates that tumble off the stalls and across the street on a
+  // fixed schedule, so both phones in a two-player race see the same thing.
+  buildCrates(scene) {
+    const colors = ['#d9452b', '#f2c230', '#5aab45', '#ff8a1a'];
+    const list = this.course.crates.map((s, i) => {
+      const mesh = buildCrate(colors[i % colors.length]);
+      mesh.userData.dynamic = true;
+      mesh.visible = false;
+      scene.add(mesh);
+      const hz = { x: 0, z: 0, r: 1.3, kind: 'crate', active: false };
+      this.hazards.push(hz);
+      return { s, mesh, hz, dir: i % 2 ? 1 : -1, phase: i * 1.9, period: 7 + (i % 3) };
+    });
+    this.animated.push((dt, t) => {
+      for (const c of list) {
+        const u = (t + c.phase) % c.period;
+        const cross = 2.6;
+        const on = t > 4 && u < cross;
+        c.mesh.visible = on;
+        c.hz.active = on;
+        if (!on) continue;
+        const a = u / cross;
+        const lat = c.dir * (this.wall - 1) * (1 - 2 * a);
+        const f = this.frame(c.s);
+        c.hz.x = f.x + f.nx * lat;
+        c.hz.z = f.z + f.nz * lat;
+        c.hz.lat = lat;
+        c.hz.vlat = -c.dir;
+        c.mesh.position.set(c.hz.x, 0.55 + Math.abs(Math.sin(a * Math.PI * 4)) * 0.4, c.hz.z);
+        c.mesh.rotation.y = Math.atan2(f.tx, f.tz);
+        c.mesh.rotation.x = a * Math.PI * 4 * c.dir;
+      }
+    });
+  }
+
   buildKickers(scene) {
     const tex = canvasTexture(256, 64, (g, w, h) => {
       g.fillStyle = '#c98a4b';
@@ -935,7 +1137,7 @@ export class Track {
     });
     const topMat = new THREE.MeshLambertMaterial({ map: tex });
     const sideMat = mat('#7a4a22');
-    const half = WALL + 2;
+    const half = this.wall + 2;
     for (const k of this.kickers) {
       const pos = [];
       const uv = [];
@@ -978,7 +1180,7 @@ export class Track {
         scene.add(side);
       }
       const sgn = sign('JUMP! PRESS DRIFT IN THE AIR', 12, 1.4, { w: 1024, h: 120, bg: '#ffd23f', fg: '#111', font: 'bold 56px system-ui, sans-serif', border: '#111' });
-      const sp = this.point(k.s0 - 30, -(WALL - 1));
+      const sp = this.point(k.s0 - 30, -(this.wall - 1));
       sgn.position.set(sp.x, 4.5, sp.z);
       sgn.rotation.y = sp.heading + Math.PI;
       scene.add(sgn);
@@ -998,10 +1200,11 @@ export class Track {
       }
     });
     const padMat = new THREE.MeshBasicMaterial({ map: tex });
+    const pl = Math.round(this.roadHalf * 0.6);
     const pads = [
-      { s: this.ramp0 - 26, lat: -6 }, { s: this.ramp0 - 26, lat: 0 }, { s: this.ramp0 - 26, lat: 6 },
-      ...this.kickers.flatMap((k) => [-6, 0, 6].map((lat) => ({ s: k.s0 - 16, lat }))),
-      { s: this.nearest(0, 40, -1).s, lat: -6 },
+      ...(this.course.ramp ? [-pl, 0, pl].map((lat) => ({ s: this.ramp0 - 26, lat })) : []),
+      ...this.kickers.flatMap((k) => [-pl, 0, pl].map((lat) => ({ s: k.s0 - 16, lat }))),
+      ...(this.course.extraPads || []).map(([x, z, lat]) => ({ s: this.nearest(x, z, -1).s, lat })),
     ];
     for (const pd of pads) {
       const f = this.frame(pd.s);
@@ -1015,9 +1218,9 @@ export class Track {
   }
 
   placePickups(scene) {
-    const rows = [this.nearest(0, 140, -1).s, this.nearest(0, -230, -1).s, this.nearest(200, -175, -1).s, this.nearest(195, 185, -1).s];
+    const rows = this.course.pickupRows.map(([x, z]) => this.nearest(x, z, -1).s);
     for (const s of rows) {
-      for (const lat of [-7.5, -2.5, 2.5, 7.5]) {
+      for (const lat of [-0.75, -0.25, 0.25, 0.75].map((f) => f * this.roadHalf)) {
         const p = this.point(s, lat);
         const m = buildBag();
         m.userData.dynamic = true;
@@ -1026,7 +1229,7 @@ export class Track {
         this.itemSlots.push({ x: p.x, z: p.z, mesh: m, cooldown: 0 });
       }
     }
-    const lines = [[0, 60, 5], [0, -60, -5], [40, -478, 0], [200, 95, -5], [120, 345, 0], [175, -275, 4]];
+    const lines = this.course.coinLines;
     for (const [x, z, lat] of lines) {
       const s0 = this.nearest(x, z, -1).s;
       for (let k = 0; k < 5; k++) {

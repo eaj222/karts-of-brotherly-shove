@@ -9,6 +9,7 @@ import { loadSave, writeSave } from './save.js';
 import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
+import { COURSES } from './courses.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -82,10 +83,16 @@ function setPreview(spec) {
 let world = null;
 let track = null;
 let hud = null;
-function ensureWorld() {
-  if (world) return;
+function ensureWorld(courseId = 'broad') {
+  const course = COURSES[courseId] || COURSES.broad;
+  if (world && track.course === course) return;
+  if (world) {
+    // Free the old course before building the new one.
+    world.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    if (world.background && world.background.dispose) world.background.dispose();
+  }
   world = new THREE.Scene();
-  track = new Track();
+  track = new Track(course);
   track.build(world, { pretty, touch: input.isTouch });
   hud = new Hud(track);
 }
@@ -101,7 +108,7 @@ const menus = new Menus({
   voice,
   onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
-  onStart: (spec, difficulty) => startRace(spec, difficulty),
+  onStart: (spec, difficulty, courseId) => startRace(spec, difficulty, null, courseId),
 });
 menus.applySettings();
 
@@ -122,11 +129,12 @@ function pickOpponents(playerSpec) {
   return field.slice(0, 7);
 }
 
-function startRace(spec, difficulty, grid = null) {
-  ensureWorld();
-  sound.unlock();
+function startRace(spec, difficulty, grid = null, courseId = 'broad') {
   if (race) race.dispose();
-  lastSetup = { spec, difficulty };
+  race = null;
+  ensureWorld(courseId);
+  sound.unlock();
+  lastSetup = { spec, difficulty, courseId };
   const mp = grid && net && net.connected ? net : null;
   race = new Race({
     grid,
@@ -151,7 +159,7 @@ function startRace(spec, difficulty, grid = null) {
     }
     hud.hide();
     mode = 'menu';
-    menus.showResults(rows, difficulty, !!mp);
+    menus.showResults(rows, difficulty, !!mp, courseId);
     if (mp) friendResults();
   };
   document.getElementById('p-restart').classList.toggle('hidden', !!mp);
@@ -207,7 +215,7 @@ function friendMessage(m) {
     fStatus('That race already has two players.');
   } else if (m.t === 'start' && net.role === 'guest') {
     menus.hideAll();
-    startRace(menus.spec(), m.difficulty, m.grid);
+    startRace(menus.spec(), m.difficulty, m.grid, m.course);
   }
 }
 
@@ -243,9 +251,10 @@ function startFriendRace() {
   const difficulty = menus.choice.difficulty;
   const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
   const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
-  net.send({ t: 'start', grid: guestGrid, difficulty });
+  const course = menus.choice.course || 'broad';
+  net.send({ t: 'start', grid: guestGrid, difficulty, course });
   menus.hideAll();
-  startRace(hostSpec, difficulty, hostGrid);
+  startRace(hostSpec, difficulty, hostGrid, course);
 }
 
 function friendResults() {
@@ -334,7 +343,7 @@ document.getElementById('hud-pause').addEventListener('click', () => setPaused(t
 document.getElementById('p-resume').addEventListener('click', () => setPaused(false));
 document.getElementById('p-restart').addEventListener('click', () => {
   setPaused(false);
-  startRace(lastSetup.spec, lastSetup.difficulty);
+  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId);
 });
 document.getElementById('p-quit').addEventListener('click', () => {
   document.getElementById('screen-pause').classList.remove('active');

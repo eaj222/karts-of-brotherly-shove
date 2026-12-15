@@ -1,7 +1,6 @@
 // One race on Broad Street Run: karts, driving, computer racers, items,
 // the Liberty Bell start, laps, Stadium Court and the finish.
 import * as THREE from 'three';
-import { ROAD_HALF, WALL } from './track.js';
 import { Jumpers, makeJumperMesh } from './jumpers.js';
 import { buildKart, buildPigeonFlock, buildSnowball, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
@@ -113,7 +112,7 @@ export class Race {
       k.x = p.x; k.z = p.z; k.heading = p.heading;
       k.s = s; k.prevS = s; k.lastGoodS = s; k.lap = 0;
       k.laneSide = col;
-      k.lane = col * (3.6 + Math.random() * 3.4);
+      k.lane = col * (0.36 + Math.random() * 0.34) * track.roadHalf;
       scene.add(k.mesh);
       this.karts.push(k);
     });
@@ -198,7 +197,7 @@ export class Race {
     for (const k of this.karts) {
       if (k.isMirror || k.isRemote) {
         this.net.driveKart(k, dt);
-        if (k.isRemote) this.pickups(k, 'items');
+        if (k.isRemote) { this.pickups(k, 'items'); this.collideHazards(k); }
         continue;
       }
       let ctrl;
@@ -287,7 +286,7 @@ export class Race {
     const want = Math.atan2(f.tx, f.tz);
     const diff = wrapAngle(want - k.heading);
     let steer = inp.steer;
-    const edge = k.lat / WALL;
+    const edge = k.lat / this.track.wall;
     if (Math.abs(inp.steer) < 0.1) steer = clamp(-diff * 1.5 + edge * 0.6, -0.6, 0.6);
     else steer = clamp(inp.steer + edge * 0.3, -1, 1);
     return { ...inp, steer };
@@ -335,7 +334,7 @@ export class Race {
       }
     }
     if (k.slowT > 0) { top *= 0.6; k.slowT -= dt; }
-    const offroad = Math.abs(k.lat) > ROAD_HALF + 0.6;
+    const offroad = Math.abs(k.lat) > tr.roadHalf + 0.6;
     if (offroad && k.boostT <= 0) top *= 0.62;
 
     let { steer, gas, brake } = c;
@@ -457,7 +456,7 @@ export class Race {
     }
 
     // Walls
-    const lim = WALL - 0.9;
+    const lim = tr.wall - 0.9;
     if (Math.abs(k.lat) > lim) {
       const f = tr.frame(k.s);
       const over = k.lat - Math.sign(k.lat) * lim;
@@ -489,6 +488,7 @@ export class Race {
     }
 
     this.collideObstacles(k);
+    if (this.role !== 'guest') this.collideHazards(k);
     this.pickups(k, this.role === 'guest' ? 'local' : 'all');
     this.laps(k);
   }
@@ -517,6 +517,17 @@ export class Race {
             }
           }
         }
+      }
+    }
+  }
+
+  // Moving course hazards, like produce crates rolling across 9th Street.
+  collideHazards(k) {
+    for (const hz of this.track.hazards) {
+      if (!hz.active || k.y > 2) continue;
+      if ((k.x - hz.x) ** 2 + (k.z - hz.z) ** 2 < (hz.r + 1.1) ** 2 && !(k.hazardCooldown > this.time)) {
+        k.hazardCooldown = this.time + 1.2;
+        if (this.hit(k, null, 'spin', 0.8, hz.kind) && !k.isRemote) k.speed *= 0.6;
       }
     }
   }
@@ -851,7 +862,7 @@ export class Race {
     if (k.laneT <= 0) {
       // Stay on one side of the double-parked cars; just drift within it.
       k.laneT = 2 + Math.random() * 4;
-      k.lane = k.laneSide * (3.6 + Math.random() * 3.6);
+      k.lane = k.laneSide * (0.36 + Math.random() * 0.36) * tr.roadHalf;
     }
     // Unstick from walls, buses and parked cars by backing up.
     if (this.state === 'racing' && k.speed < 3 && k.spinT <= 0 && k.stallT <= 0 && k.courtT <= 0) k.stuckT = (k.stuckT || 0) + dt;
@@ -872,6 +883,29 @@ export class Race {
       if (ds > -6 && ds < 30) {
         const bl = b.lat ?? 6;
         if (Math.abs(lane - bl) < 4.2) lane = bl < 6.4 ? Math.min(9.2, bl + 4) : Math.max(3.6, bl - 4.2);
+      }
+    }
+    // Swerve around barrel fires and other fixed in-road blockers.
+    const room = tr.roadHalf - 1.2;
+    for (const o of tr.roadObs) {
+      let ds = o.s - k.s;
+      if (ds < -tr.length / 2) ds += tr.length;
+      if (ds > -4 && ds < 26) {
+        const gap = o.r + 2.3;
+        if (Math.abs(lane - o.lat) < gap) {
+          const up = o.lat + gap, down = o.lat - gap;
+          lane = up <= room && (down < -room || Math.abs(up - lane) <= Math.abs(down - lane)) ? up : down;
+        }
+      }
+    }
+    // Dodge produce crates crossing the street.
+    for (const h of tr.hazards) {
+      if (!h.active) continue;
+      const dx = h.x - k.x, dz = h.z - k.z;
+      const ahead = Math.sin(k.heading) * dx + Math.cos(k.heading) * dz;
+      if (ahead > 0 && ahead < 18 && Math.abs(Math.cos(k.heading) * dx - Math.sin(k.heading) * dz) < 3.5 && this.diff.aiItemSkill > 0.5) {
+        // Duck in behind it: the side it has already crossed.
+        lane = h.vlat > 0 ? -room * 0.7 : room * 0.7;
       }
     }
     const look = 7 + Math.max(0, k.speed) * 0.5;
@@ -1055,7 +1089,7 @@ export class Race {
   lob(k, s, lat, type, radius, spin) {
     const m = makeEntityMesh('p:' + type);
     this.scene.add(m);
-    const to = this.track.point(s, clamp(lat, -WALL + 2, WALL - 2));
+    const to = this.track.point(s, clamp(lat, -this.track.wall + 2, this.track.wall - 2));
     this.projectiles.push({ id: this.nextEnt++, type, owner: k, mesh: m, fromX: k.x, fromZ: k.z, fromY: k.y + 1.5, toX: to.x, toZ: to.z, t: 0, dur: 0.85, radius, spin, lob: true });
   }
 

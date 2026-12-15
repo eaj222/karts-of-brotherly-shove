@@ -185,6 +185,9 @@ export const WIPEOUT_BY = {
   wall: ['Scraped the curb!', 'Kissed the curb, jawn!'],
   bell: ['Bonked the Liberty Bell!', 'Don\'t crack it worse!'],
   betsy: ['Sorry, Betsy!', 'Watch the flag lady!'],
+  crate: ['Cabbage to the face!', 'Who rolls produce into the street?!', 'I got tomatoes in my grill!'],
+  barrel: ['Hot! Hot barrel!', 'Watch the barrel fire, jawn!'],
+  stall: ['Sorry about the peppers!', 'Knocked over the lemons!'],
   snowball: ['Snowball to the face!', 'Who\'s throwin\' snowballs in this town?!'],
   trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],
 };

@@ -3,7 +3,6 @@
 // Santa only shows up while a human racer is holding the Snowball.
 import { buildZombie, buildMummer, buildSanta } from './models.js';
 import { JUMPER_LINES, SANTA } from './data.js';
-import { WALL } from './track.js';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const LUNGE = 1.1; // seconds to jump from the curb into the road
@@ -70,13 +69,14 @@ export class Jumpers {
     if (!forceKind && !this.okSpot(s)) return false;
     const kind = forceKind || (Math.random() < 0.6 ? 'zombie' : 'mummer');
     const side = Math.random() < 0.5 ? -1 : 1;
+    const WALL = r.track.wall;
     const mesh = makeJumperMesh(kind);
     const santa = kind === 'santa';
     const j = {
       id: this.nextId++, kind, mesh, s, side, t: 0,
       fromLat: side * (WALL + 1.5),
       // Lands in a driving lane, then keeps wandering across.
-      toLat: santa ? side * (WALL - 2) : side * (2 + Math.random() * 5),
+      toLat: santa ? side * (WALL - 2) : side * (1.5 + Math.random() * (r.track.roadHalf - 3)),
       drift: -side * (kind === 'zombie' ? 1.1 : santa ? 3.4 : 1.8),
       phase: Math.random() * 6,
     };
@@ -147,7 +147,7 @@ export class Jumpers {
       this.place(j, hop);
       animateJumper(j.mesh, j.kind, j.t, j.phase);
       const life = j.kind === 'santa' ? SANTA_LIFE : LIFE;
-      if (Math.abs(j.lat) > WALL + 2 && j.t > 1) this.remove(i, false);
+      if (Math.abs(j.lat) > this.race.track.wall + 2 && j.t > 1) this.remove(i, false);
       else if (j.t > life || (j.kind !== 'santa' && this.checkHits(j))) this.remove(i, true);
     }
   }

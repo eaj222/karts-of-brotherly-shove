@@ -1,5 +1,6 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
 import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS } from './data.js';
+import { COURSES, COURSE_ORDER } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
 
@@ -214,7 +215,7 @@ export class Menus {
     this.onPreview = onPreview;
     this.onStart = onStart;
     this.sound = sound;
-    this.choice = { driverId: 'joey', kart: 'grill', wheels: 'manhole', paint: DRIVERS[0].paint, difficulty: save.settings.difficulty || 'wit' };
+    this.choice = { driverId: 'joey', kart: 'grill', wheels: 'manhole', paint: DRIVERS[0].paint, difficulty: save.settings.difficulty || 'wit', course: save.settings.course || 'broad' };
     this.editing = null;
     document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => this.show(b.dataset.go)));
     $('#to-kart').addEventListener('click', () => this.show('kart'));
@@ -373,6 +374,18 @@ export class Menus {
       wg.appendChild(this.card(w.name, '', id === this.choice.wheels, () => { this.choice.wheels = id; this.renderKart(); this.preview(); }));
     }
     this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
+    const cg = $('#course-grid');
+    cg.innerHTML = '';
+    for (const id of COURSE_ORDER) {
+      const c = COURSES[id];
+      const best = this.save.bestLapMs[id];
+      cg.appendChild(this.card(c.name, best ? `Best lap ${fmt(best / 1000)}` : c.blurb, id === this.choice.course, () => {
+        this.choice.course = id;
+        this.save.settings.course = id;
+        this.persist();
+        this.renderKart();
+      }));
+    }
     const dg = $('#diff-grid');
     dg.innerHTML = '';
     for (const [id, d] of Object.entries(DIFFICULTIES)) {
@@ -576,21 +589,21 @@ export class Menus {
     this.save.settings.difficulty = this.choice.difficulty;
     this.persist();
     this.hideAll();
-    this.onStart(this.spec(), this.choice.difficulty);
+    this.onStart(this.spec(), this.choice.difficulty, this.choice.course);
   }
 
-  showResults(rows, difficulty, friendly = false) {
+  showResults(rows, difficulty, friendly = false, courseId = 'broad') {
     const me = rows.findIndex((r) => r.isPlayer) + 1;
     $('#r-title').textContent = me === 1 ? 'You won! Ring the bell!' : `You finished ${ordinal(me)}`;
     const t = $('#r-table');
     t.innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : r.isFriend ? 'friend' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${fmt(r.time)}</td></tr>`).join('');
     const mine = rows.find((r) => r.isPlayer);
-    const prevBest = this.save.bestLapMs.broad;
+    const prevBest = this.save.bestLapMs[courseId];
     let msg = '';
     if (mine.best != null) {
       const ms = Math.round(mine.best * 1000);
       if (!prevBest || ms < prevBest) {
-        this.save.bestLapMs.broad = ms;
+        this.save.bestLapMs[courseId] = ms;
         msg = `New best lap: ${fmt(mine.best)}!`;
       } else msg = `Best lap this race: ${fmt(mine.best)}. Your record: ${fmt(prevBest / 1000)}.`;
     }

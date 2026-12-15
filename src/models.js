@@ -815,3 +815,25 @@ export function buildSanta() {
 export function buildSnowball() {
   return new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 10), kmat('#f4fbff'));
 }
+
+// A wooden produce crate heaped with something colorful.
+export function buildCrate(fill = '#d9452b') {
+  const g = new THREE.Group();
+  const wood = mat('#b5854a');
+  const slatDark = mat('#8a5f30');
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.9, 1.0), wood);
+  base.position.y = 0;
+  g.add(base);
+  for (const y of [-0.2, 0.2]) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.08, 1.02), slatDark);
+    slat.position.y = y;
+    g.add(slat);
+  }
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), mat(fill));
+    p.position.set(-0.45 + (i % 3) * 0.45, 0.52, i < 3 ? -0.22 : 0.22);
+    g.add(p);
+  }
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
