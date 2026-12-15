@@ -3,6 +3,7 @@ import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIG
 import { COURSES, COURSE_ORDER } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
+import { CUP } from './cup.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -376,6 +377,14 @@ export class Menus {
     this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
     const cg = $('#course-grid');
     cg.innerHTML = '';
+    const cupBest = (this.save.cups || {})[this.choice.difficulty];
+    const cupMedal = cupBest ? ` ${cupBest === 1 ? '🥇' : cupBest === 2 ? '🥈' : '🥉'}` : '';
+    cg.appendChild(this.card(`🏆 ${CUP.name}${cupMedal}`, 'All four courses in a row. Points add up, top three take home a cup.', this.choice.course === 'cup', () => {
+      this.choice.course = 'cup';
+      this.save.settings.course = 'cup';
+      this.persist();
+      this.renderKart();
+    }));
     for (const id of COURSE_ORDER) {
       const c = COURSES[id];
       const best = this.save.bestLapMs[id];
@@ -592,9 +601,48 @@ export class Menus {
     this.onStart(this.spec(), this.choice.difficulty, this.choice.course);
   }
 
-  showResults(rows, difficulty, friendly = false, courseId = 'broad') {
+  showResults(rows, difficulty, friendly = false, courseId = 'broad', cup = null) {
     const me = rows.findIndex((r) => r.isPlayer) + 1;
     $('#r-title').textContent = me === 1 ? 'You won! Ring the bell!' : `You finished ${ordinal(me)}`;
+    $('#r-again').textContent = 'Race again';
+    $('#r-cup').classList.add('hidden');
+    $('#r-table').after($('#r-cup'));
+    $('#r-trophy').className = 'hidden';
+    let cupMsg = '';
+    if (cup) {
+      $('#r-title').textContent = `Race ${cup.i} of ${cup.total}: ${me === 1 ? 'you won!' : `you finished ${ordinal(me)}`}`;
+      $('#r-cup').classList.remove('hidden');
+      $('#r-table').before($('#r-cup'));
+      $('#r-cup-title').textContent = cup.done ? `${CUP.name}: final standings` : `${CUP.name} standings`;
+      $('#r-cup-table').innerHTML = cup.standings().map((r, i) => `<tr class="${r.isPlayer ? 'me' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td class="gain">+${r.gained}</td><td class="pts">${r.pts}</td></tr>`).join('');
+      if (!cup.done) {
+        $('#r-again').textContent = `Next: ${cup.courseName} ▶`;
+      } else {
+        const rank = cup.playerRank();
+        const tier = ['none', 'gold', 'silver', 'bronze'][rank] || 'none';
+        const tr = $('#r-trophy');
+        tr.className = tier;
+        const confetti = rank === 1
+          ? '<div class="confetti">' + Array.from({ length: 18 }, (_, i) => `<i style="left:${5 + i * 5.2}%;background:${['#f2c230', '#d42a2a', '#2b6cd1', '#1e8a4c'][i % 4]};animation-delay:${(i % 6) * 0.35}s"></i>`).join('') + '</div>'
+          : '';
+        tr.innerHTML = `${confetti}<div class="cup">🏆</div><div class="label">${rank <= 3 ? `${tier[0].toUpperCase()}${tier.slice(1)} cup: ${ordinal(rank)} overall!` : `${ordinal(rank)} overall. No cup this time.`}</div>`;
+        $('#r-title').textContent = `${CUP.name} is over!`;
+        const [who, line] = CUP.radio[rank <= 3 ? rank : 0];
+        cupMsg += ` Jawn FM, ${who}: “${line}”`;
+        $('#r-again').textContent = 'Race the Cup again';
+        if (rank <= 3) {
+          const prize = CUP.prize[rank - 1];
+          this.save.coins = (this.save.coins || 0) + prize;
+          cupMsg = ` Cup prize: +${prize} coins.`;
+          this.save.cups = this.save.cups || {};
+          const prev = this.save.cups[difficulty];
+          if (!prev || rank < prev) {
+            this.save.cups[difficulty] = rank;
+            cupMsg += ` New best Cup on ${DIFFICULTIES[difficulty].name}!`;
+          }
+        }
+      }
+    }
     const t = $('#r-table');
     t.innerHTML = rows.map((r, i) => `<tr class="${r.isPlayer ? 'me' : r.isFriend ? 'friend' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td>${fmt(r.time)}</td></tr>`).join('');
     const mine = rows.find((r) => r.isPlayer);
@@ -618,7 +666,7 @@ export class Menus {
     if (!Number.isFinite(earned)) earned = 0;
     this.save.coins = (this.save.coins || 0) + earned;
     msg += ` +${earned} coins (${mine.coins} grabbed, ${PLACE_BONUS[me - 1] || 4} for ${ordinal(me)}${mine.santa ? ', 25 for hitting Santa' : ''}). You have 🪙 ${this.save.coins} to spend in the Coin shop.`;
-    $('#r-best').textContent = msg.trim();
+    $('#r-best').textContent = (msg + cupMsg).trim();
     this.persist();
     this.show('results');
   }

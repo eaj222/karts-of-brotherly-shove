@@ -10,6 +10,7 @@ import { buildKart, mat, setKartEnv } from './models.js';
 import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
 import { Net } from './net.js';
 import { COURSES } from './courses.js';
+import { CupRun, CUP } from './cup.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -108,7 +109,11 @@ const menus = new Menus({
   voice,
   onLayout: (id) => input.bindTouch(document.getElementById('touch'), id),
   onPreview: setPreview,
-  onStart: (spec, difficulty, courseId) => startRace(spec, difficulty, null, courseId),
+  onStart: (spec, difficulty, courseId) => {
+    if (courseId === 'cup') { startCup(spec, difficulty); return; }
+    endCup();
+    startRace(spec, difficulty, null, courseId);
+  },
 });
 menus.applySettings();
 
@@ -129,12 +134,31 @@ function pickOpponents(playerSpec) {
   return field.slice(0, 7);
 }
 
-function startRace(spec, difficulty, grid = null, courseId = 'broad') {
+// ---------- Cheesesteak Cup ----------
+let cup = null;
+
+function startCup(spec, difficulty) {
+  cup = new CupRun(spec, difficulty, pickOpponents(spec));
+  menus.onAgain = () => {
+    if (!cup) return;
+    if (cup.done) startCup(cup.spec, cup.difficulty);
+    else { menus.hideAll(); startRace(cup.spec, cup.difficulty, null, cup.course, cup.opponents); }
+  };
+  startRace(spec, difficulty, null, cup.course, cup.opponents);
+}
+
+function endCup() {
+  if (!cup) return;
+  cup = null;
+  menus.onAgain = null;
+}
+
+function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents = null) {
   if (race) race.dispose();
   race = null;
   ensureWorld(courseId);
   sound.unlock();
-  lastSetup = { spec, difficulty, courseId };
+  lastSetup = { spec, difficulty, courseId, opponents };
   const mp = grid && net && net.connected ? net : null;
   race = new Race({
     grid,
@@ -143,7 +167,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad') {
     camera,
     track,
     playerSpec: spec,
-    opponents: pickOpponents(spec),
+    opponents: opponents || pickOpponents(spec),
     difficulty,
     settings: save.settings,
     hud,
@@ -159,10 +183,17 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad') {
     }
     hud.hide();
     mode = 'menu';
-    menus.showResults(rows, difficulty, !!mp, courseId);
+    const inCup = cup && !mp ? cup : null;
+    if (inCup) inCup.record(rows);
+    menus.showResults(rows, difficulty, !!mp, courseId, inCup);
+    if (inCup && inCup.done) {
+      const rank = inCup.playerRank();
+      voice.say(CUP.radio[rank <= 3 ? rank : 0][1], 'announcer', 3);
+    }
     if (mp) friendResults();
   };
   document.getElementById('p-restart').classList.toggle('hidden', !!mp);
+  if (cup && !mp) setTimeout(() => race && hud.feed(`${CUP.name}: race ${cup.i + 1} of ${cup.total}, ${COURSES[courseId].name}`), 1200);
   sound.unlock();
   voice.unlock();
   document.getElementById('touch').classList.toggle('hidden', !input.isTouch);
@@ -251,7 +282,7 @@ function startFriendRace() {
   const difficulty = menus.choice.difficulty;
   const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
   const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
-  const course = menus.choice.course || 'broad';
+  const course = COURSES[menus.choice.course] ? menus.choice.course : 'broad';
   net.send({ t: 'start', grid: guestGrid, difficulty, course });
   menus.hideAll();
   startRace(hostSpec, difficulty, hostGrid, course);
@@ -343,11 +374,12 @@ document.getElementById('hud-pause').addEventListener('click', () => setPaused(t
 document.getElementById('p-resume').addEventListener('click', () => setPaused(false));
 document.getElementById('p-restart').addEventListener('click', () => {
   setPaused(false);
-  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId);
+  startRace(lastSetup.spec, lastSetup.difficulty, null, lastSetup.courseId, lastSetup.opponents);
 });
 document.getElementById('p-quit').addEventListener('click', () => {
   document.getElementById('screen-pause').classList.remove('active');
   const wasFriend = race && race.net;
+  endCup();
   quitToMenu();
   if (wasFriend) leaveFriend();
 });
