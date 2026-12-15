@@ -126,13 +126,15 @@ export class Input {
   setTilt(on) {
     this.tiltOn = on;
     this.tilt = 0;
+    this.recal = true;
     if (on && !this._tiltBound) {
       this._tiltBound = true;
       addEventListener('deviceorientation', (e) => {
         if (e.beta == null) return;
         const ang = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 90;
         const raw = ang === 90 ? e.beta : ang === 270 || ang === -90 ? -e.beta : e.gamma;
-        let v = raw / 24;
+        if (this.recal || this.neutral == null) { this.neutral = raw; this.recal = false; }
+        let v = (raw - this.neutral) / 24;
         if (Math.abs(v) < 0.1) v = 0;
         this.tilt = Math.max(-1, Math.min(1, v));
       });

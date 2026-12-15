@@ -97,6 +97,7 @@ export class Race {
     this.hud = hud;
     this.sound = sound;
     this.input = input;
+    if (input.tiltOn) input.recal = true; // the way you hold the phone now counts as straight
     this.settings = settings;
     this.diff = DIFFICULTIES[difficulty] || DIFFICULTIES.wit;
     this.difficulty = difficulty;
@@ -310,8 +311,8 @@ export class Race {
       let ctrl;
       if (this.state === 'countdown') ctrl = { steer: 0, gas: false, brake: false, drift: false, item: false };
       else if (k.isPlayer && !k.finished && !this.autopilot) ctrl = this.assist(k, playerInput);
-      if (k.isPlayer && playerInput.horn) this.honk(k);
       else ctrl = this.aiControl(k, dt);
+      if (k.isPlayer && playerInput.horn) this.honk(k);
       this.updateKart(k, ctrl, dt);
     }
     this.collideKarts();

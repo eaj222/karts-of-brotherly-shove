@@ -684,7 +684,6 @@ export class Menus {
     $('#s-autogas').checked = !!s.autoGas;
     $('#s-assist').checked = !!s.steerAssist;
     $('#s-tilt').checked = !!s.tilt;
-    $('#s-tilt-wrap').classList.toggle('hidden', !document.body.classList.contains('touch'));
     $('#s-sound').checked = s.sound !== false;
     $('#s-voices').checked = s.voices !== false;
     const gg = $('#s-graphics');
