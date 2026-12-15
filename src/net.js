@@ -188,7 +188,7 @@ export class Net {
       case 'gotem': race.cheer(m.name, m.line); return true;
       case 'santa': race.santaWin(race.karts[m.idx]); return true;
       case 'fx':
-        if (m.fx === 'puff') race.particles.emit(m.x, m.y + 1, m.z, 40, { color: m.kind === 'zombie' ? '#8fc26a' : m.kind === 'santa' ? '#ffffff' : '#ff3fa4', speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2 });
+        if (m.fx === 'puff') race.particles.emit(m.x, m.y + 1, m.z, 40, { color: m.kind === 'zombie' ? '#8fc26a' : m.kind === 'santa' ? '#ffffff' : '#ff3fa4', speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2, abs: true });
         else if (m.fx === 'splash') { race.particles.emit(m.x, 0.5, m.z, 50, { color: '#7fd6ff', speed: 12, up: 5, life: 0.7, spread: 3 }); race.sound.splash(); }
         else if (m.fx === 'radio') race.radio([m.who, m.line]);
         else if (m.fx === 'speak') race.speak(m.text, m.who, 3);

@@ -97,6 +97,16 @@ export const LINGO = {
   shiny: ['Fresh from the suds!', 'Shiny like a new hubcap!'],
 };
 
+// Making it to the top of the museum steps.
+export const STEPS = {
+  popup: ['YOU RAN THE STEPS!', 'TOP OF THE STEPS!', 'STEPS: CONQUERED!'],
+  radio: [
+    ['Big Sal', 'Somebody cue the trumpets! They ran the steps!'],
+    ['Tina from Tacony', 'Up the steps in a go-kart. Don\'t try that at home. Or at the museum.'],
+    ['Big Sal', 'Who needs a training montage? Just floor it!'],
+  ],
+};
+
 export const RADIO = {
   intro: [
     ["Big Sal", "Good mornin', Philly! You're on Jawn FM and the karts are on Broad."],
@@ -188,6 +198,8 @@ export const WIPEOUT_BY = {
   crate: ['Cabbage to the face!', 'Who rolls produce into the street?!', 'I got tomatoes in my grill!'],
   barrel: ['Hot! Hot barrel!', 'Watch the barrel fire, jawn!'],
   stall: ['Sorry about the peppers!', 'Knocked over the lemons!'],
+  fountain: ['Fountain got me! I\'m drippin\'!', 'Who turned the fountain on the street?!', 'Free car wash, I guess!'],
+  cone: ['Cones! On a race day?!', 'PennDOT strikes again!', 'Who leaves cones in the lane?!'],
   snowball: ['Snowball to the face!', 'Who\'s throwin\' snowballs in this town?!'],
   trick: ['Landed it on my head!', 'Too much sauce on that trick!', 'Stuck the landing... with my face!'],
 };

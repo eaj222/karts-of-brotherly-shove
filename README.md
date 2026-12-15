@@ -8,6 +8,7 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 
 - **Broad Street Run**: north up Broad Street past double-parked cars, a lap around City Hall, then south through the Suds & Shine car wash and over the subway-construction jump.
 - **Italian Market Mayhem**: a tight run down 9th Street between the produce stalls and awnings, under string lights. Watch for crates tumbling across the street, barrel fires, and the crate jump. Pick the course on the kart screen.
+- **Parkway Climb**: up the flag-lined Parkway, past the big fountain (its jets arc over the road, so time it), then straight up the museum steps, around the hilltop and down to the river drive past the old Water Works. Watch for cones. Hit the boost pads before the steps to fly up them.
 - **Liberty Bell start**: the bell rings three times. Hit the gas right on the third ring for a rocket start. Too early and you stall.
 - **Stadium Court**: fall in the pit or stay off the road too long and the judge gives you two seconds.
 - **Betsy Ross** waves a 13-star flag at the finish line.
@@ -62,7 +63,7 @@ Pushing to `main` runs `.github/workflows/deploy.yml`, which builds the game and
 | File | What it does |
 | --- | --- |
 | `src/courses.js` | Course list: layout points, road width and which set pieces each course uses |
-| `src/track.js` | Builds any course: road, scenery, car wash, ramp and pit, market stalls, crates, barrels |
+| `src/track.js` | Builds any course: road, hills, scenery, car wash, ramp and pit, market stalls, crates, barrels, Parkway set pieces |
 | `src/race.js` | Kart physics, computer racers, items, laps, Stadium Court |
 | `src/models.js` | Karts, drivers, Liberty Bell, Betsy Ross, buses, props |
 | `src/data.js` | Drivers, karts, items, difficulty, lingo and radio lines |

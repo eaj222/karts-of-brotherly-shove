@@ -47,12 +47,16 @@ export class Track {
     this.wash0 = course.wash ? this.nearest(course.wash[0], course.wash[1], -1).s : NONE;
     this.wash1 = this.wash0 + 22;
     // Small kicker ramps, each with boost pads in front.
-    this.kickers = (course.kickers || []).map((k0) => ({ s0: k0, s1: k0 + KICK_LEN }));
+    this.kickers = (course.kickers || []).map((k) => {
+      const k0 = Array.isArray(k) ? this.nearest(k[0], k[1], -1).s : k;
+      return { s0: k0, s1: k0 + KICK_LEN };
+    });
     const hc = course.hall ? CTRL.slice(4, 10) : null;
     this.hallCenter = hc
       ? new THREE.Vector2(hc.reduce((a, c) => a + c[0], 0) / 6, hc.reduce((a, c) => a + c[1], 0) / 6)
       : new THREE.Vector2(1e6, 1e6);
     this.stadiumCenter = course.stadium ? new THREE.Vector2(...course.stadium) : new THREE.Vector2(1e6, 1e6);
+    this.buildHills();
     this.hazards = [];
     this.roadObs = []; // in-road blockers the AI steers around: {s, lat, r}
     this.obstacles = [];
@@ -61,6 +65,141 @@ export class Track {
     this.boostPads = [];
     this.buses = [];
     this.animated = [];
+  }
+
+  // Hills. Physics heights stay relative to the road (so jumps, tricks and
+  // hit checks work the same everywhere); only what's drawn gets lifted.
+  buildHills() {
+    const c = this.course;
+    this.hs = new Float32Array(N);
+    this.hmap = null;
+    if (!c.hills) return;
+    const keys = c.hills.map(([x, z, h, lin]) => ({ s: this.nearest(x, z, -1).s, h, lin: lin === 'lin' })).sort((a, b) => a.s - b.s);
+    for (let i = 0; i < N; i++) {
+      const s = i * this.seg;
+      let a = keys[keys.length - 1];
+      let b = keys[0];
+      for (let k = 0; k < keys.length; k++) {
+        if (keys[k].s <= s) { a = keys[k]; b = keys[(k + 1) % keys.length]; }
+      }
+      let span = b.s - a.s;
+      if (span <= 0) span += this.length;
+      let u = (s - a.s + this.length) % this.length / span;
+      u = Math.min(1, Math.max(0, u));
+      if (!a.lin) u = u * u * (3 - 2 * u);
+      this.hs[i] = a.h + (b.h - a.h) * u;
+    }
+    this.steps = c.steps ? c.steps.map(([x, z]) => this.nearest(x, z, -1).s) : null;
+    // Height map for the land around the road: hugs the road near it and
+    // slopes away over ~70 m, plus round mounds (like the museum's hill).
+    const CELL = 4;
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < N; i++) {
+      x0 = Math.min(x0, this.px[i]); x1 = Math.max(x1, this.px[i]);
+      z0 = Math.min(z0, this.pz[i]); z1 = Math.max(z1, this.pz[i]);
+    }
+    x0 -= 120; z0 -= 120; x1 += 120; z1 += 120;
+    const nx = Math.ceil((x1 - x0) / CELL) + 1;
+    const nz = Math.ceil((z1 - z0) / CELL) + 1;
+    const far = new Float32Array(nx * nz);
+    const nearD = new Float32Array(nx * nz).fill(1e9);
+    const nearH = new Float32Array(nx * nz);
+    const inner = this.wall + 4;
+    const R = inner + 66;
+    for (let i = 0; i < N; i++) {
+      const h = this.hs[i];
+      const onSt = this.steps && i * this.seg > this.steps[0] - 2 && i * this.seg < this.steps[1] + 2;
+      const cx = Math.round((this.px[i] - x0) / CELL);
+      const cz = Math.round((this.pz[i] - z0) / CELL);
+      const rc = Math.ceil(R / CELL);
+      for (let gz = Math.max(0, cz - rc); gz <= Math.min(nz - 1, cz + rc); gz++) {
+        for (let gx = Math.max(0, cx - rc); gx <= Math.min(nx - 1, cx + rc); gx++) {
+          const d = Math.hypot(x0 + gx * CELL - this.px[i], z0 + gz * CELL - this.pz[i]);
+          if (d > R) continue;
+          const c2 = gz * nx + gx;
+          if (d < inner) {
+            // Sink the grass a little under the steps so it can't poke through.
+            if (d < nearD[c2]) { nearD[c2] = d; nearH[c2] = h - (onSt ? 0.7 : 0); }
+          } else if (h > 0) {
+            let u = 1 - (d - inner) / (R - inner);
+            u = u * u * (3 - 2 * u);
+            far[c2] = Math.max(far[c2], h * u);
+          }
+        }
+      }
+    }
+    for (const [mx, mz, mr, mh] of c.mounds || []) {
+      for (let gz = 0; gz < nz; gz++) {
+        for (let gx = 0; gx < nx; gx++) {
+          const d = Math.hypot(x0 + gx * CELL - mx, z0 + gz * CELL - mz);
+          let u = d < mr ? 1 : 1 - (d - mr) / 60;
+          if (u <= 0) continue;
+          u = u * u * (3 - 2 * u);
+          const c2 = gz * nx + gx;
+          far[c2] = Math.max(far[c2], mh * u);
+        }
+      }
+    }
+    const hm = new Float32Array(nx * nz);
+    for (let c2 = 0; c2 < hm.length; c2++) hm[c2] = nearD[c2] < 1e9 ? nearH[c2] : far[c2];
+    this.hmap = { x0, z0, nx, nz, CELL, h: hm };
+  }
+
+  // Road height at a distance along the track.
+  hill(s) {
+    if (!this.hmap) return 0;
+    const f = this.wrapS(s) / this.seg;
+    const i = Math.floor(f) % N;
+    const a = f - Math.floor(f);
+    return this.hs[i] + (this.hs[(i + 1) % N] - this.hs[i]) * a;
+  }
+
+  // Uphill (+) or downhill (-) slope, rise over run.
+  slope(s) {
+    if (!this.hmap) return 0;
+    return (this.hill(s + 1.5) - this.hill(s - 1.5)) / 3;
+  }
+
+  onSteps(s) {
+    if (!this.steps) return false;
+    const ss = this.wrapS(s);
+    return ss > this.steps[0] && ss < this.steps[1];
+  }
+
+  // Land height at any spot.
+  hAt(x, z) {
+    const m = this.hmap;
+    if (!m) return 0;
+    const fx = (x - m.x0) / m.CELL;
+    const fz = (z - m.z0) / m.CELL;
+    if (fx < 0 || fz < 0 || fx >= m.nx - 1 || fz >= m.nz - 1) return 0;
+    const ix = Math.floor(fx), iz = Math.floor(fz);
+    const ax = fx - ix, az = fz - iz;
+    const i = iz * m.nx + ix;
+    const h = m.h;
+    return (h[i] * (1 - ax) + h[i + 1] * ax) * (1 - az) + (h[i + m.nx] * (1 - ax) + h[i + m.nx + 1] * ax) * az;
+  }
+
+  // Raise everything built so far onto the hills.
+  liftStatic(scene) {
+    if (!this.hmap) return;
+    const m4 = new THREE.Matrix4();
+    const v = new THREE.Vector3();
+    for (const o of scene.children) {
+      if (o.userData.lifted || o.isLight) continue;
+      if (o.isInstancedMesh) {
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m4);
+          v.setFromMatrixPosition(m4);
+          m4.elements[13] += this.hAt(v.x, v.z);
+          o.setMatrixAt(i, m4);
+        }
+        o.instanceMatrix.needsUpdate = true;
+      } else {
+        o.position.y += this.hAt(o.position.x, o.position.z);
+      }
+      o.userData.lifted = true;
+    }
   }
 
   wrapS(s) {
@@ -194,8 +333,11 @@ export class Track {
     if (c.hydrant) this.buildHydrant(scene);
     if (c.barrels) this.buildBarrels(scene);
     if (c.crates) this.buildCrates(scene);
+    if (c.scenery === 'parkway') this.buildParkway(scene);
+    if (c.cones) this.buildCones(scene);
     this.buildPads(scene);
     this.placePickups(scene);
+    this.liftStatic(scene);
     this.mergeStatic(scene);
     if (pretty) {
       scene.traverse((o) => {
@@ -209,7 +351,9 @@ export class Track {
   // Keep the shadow box centered on the player.
   followSun(x, z) {
     this.sun.position.set(x - 95, 110, z + 70);
-    this.sun.target.position.set(x, 0, z);
+    const h = this.hAt(x, z);
+    this.sun.position.y = 110 + h;
+    this.sun.target.position.set(x, h, z);
   }
 
   buildSky(scene) {
@@ -218,10 +362,12 @@ export class Track {
     sunDisk.lookAt(0, 0, 0);
     sunDisk.userData.dynamic = true;
     sunDisk.userData.noShadow = true;
+    sunDisk.userData.lifted = true;
     scene.add(sunDisk);
     const cloudMat = new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#c8d6e0', flatShading: true, fog: false });
     const clouds = new THREE.Group();
     clouds.userData.dynamic = true;
+    clouds.userData.lifted = true;
     for (let i = 0; i < 14; i++) {
       const c = new THREE.Group();
       const n = 3 + Math.floor(Math.random() * 3);
@@ -287,10 +433,38 @@ export class Track {
     // Hole over the pit so you can see down into it.
     if (this.course.ramp) this.pitHole(shape);
     const geo = new THREE.ShapeGeometry(shape);
-    const ground = new THREE.Mesh(geo, mat(this.course.scenery === 'market' ? '#8a8a7a' : '#7e8a6a'));
+    const groundColor = this.course.scenery === 'market' ? '#8a8a7a' : '#7e8a6a';
+    const ground = new THREE.Mesh(geo, mat(groundColor));
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.05;
+    ground.userData.lifted = true;
     scene.add(ground);
+    const m = this.hmap;
+    if (m) {
+      // Grassy hills where the land rises.
+      const pos = [];
+      const idx = [];
+      for (let gz = 0; gz < m.nz; gz++) {
+        for (let gx = 0; gx < m.nx; gx++) pos.push(m.x0 + gx * m.CELL, m.h[gz * m.nx + gx] - 0.12, m.z0 + gz * m.CELL);
+      }
+      for (let gz = 0; gz < m.nz - 1; gz++) {
+        for (let gx = 0; gx < m.nx - 1; gx++) {
+          const i = gz * m.nx + gx;
+          const hs = [m.h[i], m.h[i + 1], m.h[i + m.nx], m.h[i + m.nx + 1]];
+          if (Math.max(...hs) <= 0.01) continue;
+          idx.push(i, i + m.nx, i + 1, i + 1, i + m.nx, i + m.nx + 1);
+        }
+      }
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      tg.setIndex(idx);
+      tg.computeVertexNormals();
+      const terrain = new THREE.Mesh(tg, mat('#6f9a4f'));
+      terrain.userData.lifted = true;
+      terrain.userData.dynamic = true; // no uv, keep out of the merge
+      terrain.receiveShadow = true;
+      scene.add(terrain);
+    }
   }
 
   pitHole(shape) {
@@ -309,7 +483,7 @@ export class Track {
     shape.holes.push(hole);
   }
 
-  ribbon(latA, latB, y0, material, vScale, skipPit = true) {
+  ribbon(latA, latB, y0, material, vScale, skipPit = true, skip = null) {
     const pos = [];
     const uv = [];
     const idx = [];
@@ -318,10 +492,11 @@ export class Track {
       const s0 = i * this.seg;
       const s1 = (i + 1) * this.seg;
       if (skipPit && (this.inPit(s0) || this.inPit(s1) || this.inPit((s0 + s1) / 2))) continue;
+      if (skip && (skip(s0) || skip(s1))) continue;
       const f0 = this.frame(s0);
       const f1 = this.frame(s1);
-      const g0 = this.ground(s0, true) + y0;
-      const g1 = this.ground(s1, true) + y0;
+      const g0 = this.ground(s0, true) + y0 + this.hill(s0);
+      const g1 = this.ground(s1, true) + y0 + this.hill(s1);
       const v0 = s0 / vScale;
       const v1 = s1 / vScale;
       pos.push(
@@ -339,7 +514,9 @@ export class Track {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    return new THREE.Mesh(geo, material);
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.userData.lifted = true;
+    return mesh;
   }
 
   buildRoad(scene) {
@@ -358,7 +535,7 @@ export class Track {
       g.fillRect(w - 11, 0, 5, h);
     });
     roadTex.wrapS = roadTex.wrapT = THREE.RepeatWrapping;
-    const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: roadTex }), 14);
+    const road = this.ribbon(-this.roadHalf, this.roadHalf, 0.02, new THREE.MeshLambertMaterial({ map: roadTex }), 14, true, (s) => this.onSteps(s));
     scene.add(road);
 
     const walkTex = canvasTexture(64, 64, (g, w, h) => {
@@ -757,6 +934,11 @@ export class Track {
       }
       if (Math.hypot(x - this.hallCenter.x, z - this.hallCenter.y) < 110) return false;
       if (Math.hypot(x - this.stadiumCenter.x, z - this.stadiumCenter.y) < 120) return false;
+      const cc = this.course;
+      if (cc.river != null && x < cc.river + 40) return false;
+      if (this.hmap && this.hAt(x, z) > 0.3) return false;
+      if (cc.museum && Math.hypot(x - cc.museum[0], z - cc.museum[1]) < 130) return false;
+      if (cc.fountain && Math.hypot(x - cc.fountain[0], z - cc.fountain[1]) < 45) return false;
       const k = cellKey(x, z);
       if (occupied.has(k)) return false;
       return true;
@@ -1088,6 +1270,263 @@ export class Track {
     });
   }
 
+  // Ben Franklin Parkway: flags, the big fountain, the museum steps and the
+  // museum on its hill, the river and the old Water Works.
+  buildParkway(scene) {
+    const c = this.course;
+    // Rows of flags on both sides of the boulevard.
+    const [fa, fb] = c.flags.map(([x, z]) => this.nearest(x, z, -1).s);
+    const flagMats = [
+      ['#d42a2a', '#ffffff', '#2b6cd1'], ['#1e8a4c', '#ffffff', '#f2c230'], ['#f2c230', '#2b6cd1', '#f2c230'],
+      ['#7a1f2b', '#ffffff'], ['#2b6cd1', '#ffffff', '#2b6cd1'], ['#ff8a1a', '#ffffff', '#1e8a4c'],
+      ['#111111', '#d42a2a', '#f2c230'], ['#5ec8e5', '#ffffff'], ['#d42a2a', '#f2c230'],
+    ].map((cols, i) => {
+      const tex = canvasTexture(96, 64, (g, w, h) => {
+        cols.forEach((col, k) => {
+          g.fillStyle = col;
+          if (i % 2) g.fillRect(0, (k * h) / cols.length, w, h / cols.length + 1);
+          else g.fillRect((k * w) / cols.length, 0, w / cols.length + 1, h);
+        });
+        if (i % 3 === 0) {
+          g.fillStyle = cols[cols.length - 1] === '#ffffff' ? '#f2c230' : '#ffffff';
+          g.beginPath();
+          g.arc(w / 2, h / 2, 9, 0, Math.PI * 2);
+          g.fill();
+        }
+      });
+      return new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide });
+    });
+    const flagGeo = new THREE.PlaneGeometry(2.4, 1.6, 6, 1);
+    flagGeo.translate(1.2, 0, 0);
+    const poleMat = mat('#d8d8d0');
+    const flags = [];
+    let n = 0;
+    for (let s = fa; s < fb; s += 15) {
+      for (const sd of [-1, 1]) {
+        const p = this.point(s, sd * (this.wall - 1.5));
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 9, 6), poleMat);
+        pole.position.set(p.x, 4.5, p.z);
+        scene.add(pole);
+        const fl = new THREE.Mesh(flagGeo.clone(), flagMats[n++ % flagMats.length]);
+        fl.position.set(p.x, 7.9, p.z);
+        fl.userData.dynamic = true;
+        fl.userData.phase = n * 0.7;
+        scene.add(fl);
+        flags.push(fl);
+      }
+    }
+    this.animated.push((dt, t) => {
+      for (const fl of flags) {
+        fl.rotation.y = 0.9 + Math.sin(t * 2.1 + fl.userData.phase) * 0.35;
+        const pos = fl.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          pos.setZ(i, Math.sin(t * 7 + x * 2 + fl.userData.phase) * 0.18 * (x / 2.4));
+        }
+        pos.needsUpdate = true;
+      }
+    });
+
+    this.buildFountain(scene);
+    this.buildSteps(scene);
+    this.buildMuseum(scene);
+    this.buildRiver(scene);
+  }
+
+  // The big fountain at the circle. Its outer jets arc over the road on a
+  // timer, and a soaking spins you out.
+  buildFountain(scene) {
+    const [fx, fz] = this.course.fountain;
+    const stone = mat('#e7e1d2');
+    const water = new THREE.MeshLambertMaterial({ color: '#58b4e8', emissive: '#1d4a66', transparent: true, opacity: 0.85 });
+    const basin = new THREE.Mesh(new THREE.CylinderGeometry(9, 9.4, 0.9, 32), stone);
+    basin.position.set(fx, 0.45, fz);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(8.4, 8.4, 0.2, 32), water);
+    pool.position.set(fx, 0.85, fz);
+    pool.userData.dynamic = true;
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 2.4, 12), stone);
+    plinth.position.set(fx, 1.6, fz);
+    scene.add(basin, pool, plinth);
+    // Three bronze figures lounging around the middle, nobody in particular.
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const fig = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 1.4, 4, 8), mat('#4f6b4a'));
+      body.rotation.z = 1.1;
+      fig.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), mat('#4f6b4a'));
+      head.position.set(-0.9, 0.7, 0);
+      fig.add(head);
+      fig.position.set(fx + Math.cos(a) * 4.2, 1.5, fz + Math.sin(a) * 4.2);
+      fig.rotation.y = -a;
+      scene.add(fig);
+    }
+    const dropMat = new THREE.MeshBasicMaterial({ color: '#bfe8ff', transparent: true, opacity: 0.8 });
+    const center = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.6, 7, 8, 1, true), dropMat);
+    center.position.set(fx, 6, fz);
+    center.userData.dynamic = true;
+    center.userData.noShadow = true;
+    scene.add(center);
+    // Jets that arc over the road.
+    const near = this.nearest(fx, fz, -1);
+    const side = Math.sign(near.lat) || 1;
+    const drop = new THREE.SphereGeometry(0.32, 6, 5);
+    const jets = [-14, 0, 14].map((off, i) => {
+      const s = near.s + off;
+      const land = this.point(s, side * 4.5);
+      const from = { x: fx + (land.x - fx) * (8.5 / Math.hypot(land.x - fx, land.z - fz)), z: fz + (land.z - fz) * (8.5 / Math.hypot(land.x - fx, land.z - fz)) };
+      const arc = new THREE.Group();
+      arc.userData.dynamic = true;
+      for (let k = 0; k <= 18; k++) {
+        const d = new THREE.Mesh(drop, dropMat);
+        d.userData.noShadow = true;
+        arc.add(d);
+      }
+      arc.visible = false;
+      scene.add(arc);
+      const hz = { x: land.x, z: land.z, r: 3.2, kind: 'fountain', active: false, lat: side * 4.5, vlat: side };
+      this.hazards.push(hz);
+      return { arc, hz, from, land, phase: i * 1.7 };
+    });
+    this.animated.push((dt, t) => {
+      center.scale.y = 0.9 + Math.sin(t * 5) * 0.12;
+      for (const j of jets) {
+        const u = (t + j.phase) % 6;
+        const on = t > 3 && u < 2.2;
+        j.arc.visible = on;
+        // Spray reaches the road a moment after the jet starts.
+        j.hz.active = on && u > 0.35;
+        if (!on) continue;
+        const reach = Math.min(1, u / 0.35);
+        j.arc.children.forEach((d, k) => {
+          const a = (k / 18) * reach;
+          d.position.set(j.from.x + (j.land.x - j.from.x) * a, 1 + Math.sin(a * Math.PI) * 9 + (Math.random() - 0.5) * 0.3, j.from.z + (j.land.z - j.from.z) * a);
+        });
+      }
+    });
+    this.fountainSpot = { x: fx, z: fz };
+  }
+
+  // The museum steps: stone stairs right up the hill.
+  buildSteps(scene) {
+    const [s0, s1] = this.steps;
+    const count = 40;
+    const run = (s1 - s0) / count;
+    const shades = [mat('#ddd5c4'), mat('#cfc6b3')];
+    for (let k = 0; k < count; k++) {
+      const sm = s0 + (k + 0.5) * run;
+      const f = this.frame(sm);
+      const top = this.hill(s0 + k * run) + 0.12;
+      const tread = new THREE.Mesh(new THREE.BoxGeometry(this.roadHalf * 2, top + 0.4, run + 0.05), shades[k % 2]);
+      tread.position.set(f.x, (top - 0.4) / 2, f.z);
+      tread.rotation.y = Math.atan2(f.tx, f.tz);
+      tread.userData.lifted = true;
+      scene.add(tread);
+    }
+    // Stone side walls with urns on top.
+    for (const sd of [-1, 1]) {
+      for (let k = 0; k < count; k += 4) {
+        const sm = s0 + (k + 2) * run;
+        const f = this.frame(sm);
+        const lat = sd * (this.roadHalf + 0.6);
+        const h = this.hill(sm);
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(1.2, h + 1.6, run * 4 + 0.1), mat('#c9bfa9'));
+        wall.position.set(f.x + f.nx * lat, (h + 1.6) / 2 - 0.2, f.z + f.nz * lat);
+        wall.rotation.y = Math.atan2(f.tx, f.tz);
+        wall.userData.lifted = true;
+        scene.add(wall);
+      }
+    }
+  }
+
+  buildMuseum(scene) {
+    const [mx, mz] = this.course.museum;
+    const bottom = this.frame(this.steps[0] - 60);
+    const g = new THREE.Group();
+    const buff = '#e2c48e';
+    // Local frame: +z faces down the steps toward the Parkway.
+    g.add(box(60, 18, 26, buff, 0, 9, 0));
+    for (const sd of [-1, 1]) {
+      g.add(box(22, 18, 44, buff, sd * 40, 9, 6));
+      g.add(box(23, 1.2, 45, '#cdb07a', sd * 40, 18.6, 6));
+      // Small temple fronts on the wings
+      for (let i = 0; i < 4; i++) g.add(cyl(0.7, 12, '#efe3c6', sd * 40 - 6 + i * 4, 6, 29));
+      g.add(box(18, 1.4, 2, '#cdb07a', sd * 40, 12.7, 29));
+    }
+    // Big columned portico and a blue-and-gold pediment.
+    for (let i = 0; i < 8; i++) g.add(cyl(0.9, 15, '#efe3c6', -14 + i * 4, 7.5, 16));
+    g.add(box(34, 1.6, 6, '#cdb07a', 0, 15.8, 15));
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 34, 3, 1), mat('#3f7fa6'));
+    ped.rotation.z = Math.PI / 2;
+    ped.rotation.x = Math.PI / 6;
+    ped.scale.set(1, 1, 0.45);
+    ped.position.set(0, 18.4, 15);
+    g.add(ped);
+    g.add(box(36, 0.6, 7, '#f2c230', 0, 16.7, 15));
+    // Broad plaza in front.
+    g.add(box(110, 0.3, 30, '#d8d0bf', 0, 0.15, 40));
+    g.position.set(mx, 0, mz);
+    g.rotation.y = Math.atan2(bottom.x - mx, bottom.z - mz);
+    scene.add(g);
+    this.obstacles.push({ x: mx, z: mz, r: 30, kind: 'museum' });
+  }
+
+  buildRiver(scene) {
+    const c = this.course;
+    const rx = c.river;
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(600, 1400), new THREE.MeshLambertMaterial({ color: '#3d7fa8', emissive: '#14324a' }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(rx - 300, 0.02, 0);
+    water.userData.lifted = true;
+    scene.add(water);
+    // Railing along the bank
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1, 1400), mat('#2b2b2b'));
+    rail.position.set(rx + 0.5, 0.5, 0);
+    rail.userData.lifted = true;
+    scene.add(rail);
+    // The old Water Works: little white temples on the riverbank.
+    const [wx, wz] = c.waterWorks;
+    for (let i = 0; i < 3; i++) {
+      const g = new THREE.Group();
+      const big = i === 1;
+      const w = big ? 14 : 8;
+      g.add(box(w, 1.2, w * 0.7, '#e9e4d8', 0, 0.6, 0));
+      g.add(box(w - 2, 5, w * 0.7 - 2, '#f4f1ea', 0, 3.7, -0.5));
+      const cols = big ? 6 : 4;
+      for (let k = 0; k < cols; k++) g.add(cyl(0.35, 4.6, '#ffffff', -w / 2 + 1 + (k * (w - 2)) / (cols - 1), 3.5, w * 0.35 - 0.6));
+      g.add(box(w, 0.8, w * 0.7, '#e9e4d8', 0, 6.4, 0));
+      const roof = new THREE.Mesh(new THREE.CylinderGeometry(w * 0.36, w * 0.36, w, 3, 1), mat('#c9c3b5'));
+      roof.rotation.z = Math.PI / 2;
+      roof.rotation.x = Math.PI / 6;
+      roof.scale.set(1, 1, 0.4);
+      roof.position.y = 7.6;
+      g.add(roof);
+      g.position.set(wx, 0, wz - 22 + i * 22);
+      g.rotation.y = Math.PI / 2;
+      scene.add(g);
+    }
+  }
+
+  // Clusters of traffic cones sitting in a lane.
+  buildCones(scene) {
+    const coneGeo = new THREE.ConeGeometry(0.35, 0.9, 8);
+    const stripeGeo = new THREE.CylinderGeometry(0.2, 0.25, 0.14, 8);
+    for (const [x, z, lat] of this.course.cones) {
+      const s = this.nearest(x, z, -1).s;
+      for (let i = 0; i < 4; i++) {
+        const p = this.point(s + (i % 2) * 1.4 - 0.7, lat + (i < 2 ? -0.7 : 0.7));
+        const cone = new THREE.Mesh(coneGeo, mat('#ff6a00'));
+        cone.position.set(p.x, 0.45, p.z);
+        const stripe = new THREE.Mesh(stripeGeo, mat('#ffffff'));
+        stripe.position.set(p.x, 0.55, p.z);
+        scene.add(cone, stripe);
+      }
+      const p = this.point(s, lat);
+      this.obstacles.push({ x: p.x, z: p.z, r: 1.4, kind: 'cone' });
+      this.roadObs.push({ s, lat, r: 1.4 });
+    }
+  }
+
   // Produce crates that tumble off the stalls and across the street on a
   // fixed schedule, so both phones in a two-player race see the same thing.
   buildCrates(scene) {
@@ -1116,7 +1555,7 @@ export class Track {
         c.hz.z = f.z + f.nz * lat;
         c.hz.lat = lat;
         c.hz.vlat = -c.dir;
-        c.mesh.position.set(c.hz.x, 0.55 + Math.abs(Math.sin(a * Math.PI * 4)) * 0.4, c.hz.z);
+        c.mesh.position.set(c.hz.x, this.hAt(c.hz.x, c.hz.z) + 0.55 + Math.abs(Math.sin(a * Math.PI * 4)) * 0.4, c.hz.z);
         c.mesh.rotation.y = Math.atan2(f.tx, f.tz);
         c.mesh.rotation.x = a * Math.PI * 4 * c.dir;
       }
@@ -1226,7 +1665,7 @@ export class Track {
         m.userData.dynamic = true;
         m.position.set(p.x, 0.5, p.z);
         scene.add(m);
-        this.itemSlots.push({ x: p.x, z: p.z, mesh: m, cooldown: 0 });
+        this.itemSlots.push({ x: p.x, z: p.z, y0: this.hAt(p.x, p.z), mesh: m, cooldown: 0 });
       }
     }
     const lines = this.course.coinLines;
@@ -1244,7 +1683,7 @@ export class Track {
     this.animated.push((dt, t) => {
       for (const sl of this.itemSlots) {
         sl.mesh.rotation.y += dt * 1.5;
-        sl.mesh.position.y = 0.5 + Math.sin(t * 3 + sl.x) * 0.2;
+        sl.mesh.position.y = sl.y0 + 0.5 + Math.sin(t * 3 + sl.x) * 0.2;
         if (sl.cooldown > 0) {
           sl.cooldown -= dt;
           sl.mesh.visible = sl.cooldown <= 0;
@@ -1263,6 +1702,12 @@ export class Track {
   update(dt, t) {
     for (const fn of this.animated) fn(dt, t);
   }
+}
+
+function cyl(r, h, color, x, y, z) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 10), mat(color));
+  m.position.set(x, y, z);
+  return m;
 }
 
 export { textTexture };

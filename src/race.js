@@ -5,7 +5,7 @@ import { Jumpers, makeJumperMesh } from './jumpers.js';
 import { buildKart, buildPigeonFlock, buildSnowball, mat, waveFlag } from './models.js';
 import { Particles } from './particles.js';
 import { customVoice } from './audio.js';
-import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA } from './data.js';
+import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS } from './data.js';
 
 // Items you can drag behind your kart as a shield.
 const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard']);
@@ -80,6 +80,7 @@ export class Race {
     this.diff = DIFFICULTIES[difficulty] || DIFFICULTIES.wit;
     this.difficulty = difficulty;
     this.particles = new Particles(scene);
+    this.particles.heightAt = (x, z) => this.track.hAt(x, z);
     this.projectiles = [];
     this.traps = [];
     this.flocks = [];
@@ -158,7 +159,7 @@ export class Race {
 
   puff(pos, kind) {
     const colors = kind === 'zombie' ? ['#cfd8c8', '#8fc26a'] : kind === 'santa' ? ['#ffffff', '#d42a2a'] : ['#ff3fa4', '#ffd23f', '#3fd0ff'];
-    colors.forEach((c) => this.particles.emit(pos.x, pos.y + 1, pos.z, 22, { color: c, speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2 }));
+    colors.forEach((c) => this.particles.emit(pos.x, pos.y + 1, pos.z, 22, { color: c, speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2, abs: true }));
     this.sound.poof?.();
     this.event({ fx: 'puff', x: pos.x, y: pos.y, z: pos.z, kind });
   }
@@ -334,6 +335,11 @@ export class Race {
       }
     }
     if (k.slowT > 0) { top *= 0.6; k.slowT -= dt; }
+    // Hills: slower going up, faster coming down. The steps are rough going
+    // unless you hit them with a boost.
+    const slope = tr.slope(k.s);
+    if (slope) top *= slope > 0 ? 1 - Math.min(slope, 0.3) * 0.9 : 1 + Math.min(-slope, 0.2) * 1.4;
+    if (tr.onSteps(k.s) && k.boostT <= 0) top *= 0.82;
     const offroad = Math.abs(k.lat) > tr.roadHalf + 0.6;
     if (offroad && k.boostT <= 0) top *= 0.62;
 
@@ -636,6 +642,11 @@ export class Race {
 
   laps(k) {
     const L = this.track.length;
+    const st = this.track.steps;
+    if (st && k.isPlayer && k.prevS < st[1] && k.s >= st[1] && k.s - k.prevS < 20) {
+      this.popup(pick(STEPS.popup), '#ffd23f', 'announcer');
+      if (this.time - (this.stepsRadioT || -99) > 40) { this.stepsRadioT = this.time; this.radio(pick(STEPS.radio)); }
+    }
     if (k.prevS > L * 0.75 && k.s < L * 0.25) {
       k.lap++;
       if (k.lap >= 2 && !k.finished) k.lapTimes.push(this.raceTime - k.lapStart);
@@ -868,13 +879,6 @@ export class Race {
     if (this.state === 'racing' && k.speed < 3 && k.spinT <= 0 && k.stallT <= 0 && k.courtT <= 0) k.stuckT = (k.stuckT || 0) + dt;
     else k.stuckT = 0;
     if (k.stuckT > 1.2) k.reverseT = 0.9;
-    if (k.reverseT > 0) {
-      k.reverseT -= dt;
-      k.stuckT = 0;
-      const pr = tr.point(k.s + 10, k.lane);
-      const d = wrapAngle(Math.atan2(pr.x - k.x, pr.z - k.z) - k.heading);
-      return { steer: clamp(d * 2, -1, 1), gas: false, brake: true, drift: false, item: false };
-    }
     // Swing around buses pulling out from the curb.
     let lane = k.lane;
     for (const b of tr.buses) {
@@ -907,6 +911,14 @@ export class Race {
         // Duck in behind it: the side it has already crossed.
         lane = h.vlat > 0 ? -room * 0.7 : room * 0.7;
       }
+    }
+    if (k.reverseT > 0) {
+      // Back up while swinging the nose toward the open lane.
+      k.reverseT -= dt;
+      k.stuckT = 0;
+      const pr = tr.point(k.s + 10, lane);
+      const d = wrapAngle(Math.atan2(pr.x - k.x, pr.z - k.z) - k.heading);
+      return { steer: clamp(d * 2, -1, 1), gas: false, brake: true, drift: false, item: false };
     }
     const look = 7 + Math.max(0, k.speed) * 0.5;
     const p = tr.point(k.s + look, lane);
@@ -1064,7 +1076,7 @@ export class Race {
         if (!target) target = this.karts.find((o) => o.place === k.place + 1);
         if (target) {
           const m = makeEntityMesh('f');
-          m.position.set(k.x, k.y + 2, k.z);
+          m.position.set(k.x, k.y + 2 + this.track.hill(k.s), k.z);
           this.scene.add(m);
           this.flocks.push({ id: this.nextEnt++, owner: k, target, mesh: m, t: 0, landed: false });
           if (k.isPlayer) this.popup(`Pigeons on ${target.name}!`, '#cccccc', 'announcer');
@@ -1096,7 +1108,7 @@ export class Race {
   dropTrap(k, type) {
     const p = this.track.point(k.s - 4, k.lat);
     const m = makeEntityMesh('t:' + type);
-    m.position.set(p.x, this.track.ground(k.s - 4) + 0.06, p.z);
+    m.position.set(p.x, this.track.ground(k.s - 4) + 0.06 + this.track.hill(k.s - 4), p.z);
     this.scene.add(m);
     this.traps.push({ id: this.nextEnt++, type, mesh: m, x: p.x, z: p.z, owner: k, life: type === 'pothole' ? 40 : 25, armed: 0.4 });
     if (this.traps.length > 14) {
@@ -1176,7 +1188,7 @@ export class Race {
         const x = pr.fromX + (pr.toX - pr.fromX) * a;
         const z = pr.fromZ + (pr.toZ - pr.fromZ) * a;
         const y = pr.fromY + Math.sin(a * Math.PI) * 7;
-        pr.mesh.position.set(x, y, z);
+        pr.mesh.position.set(x, y + tr.hAt(x, z), z);
         pr.mesh.rotation.x += dt * 8;
         if (a >= 1) {
           done = true;
@@ -1187,7 +1199,7 @@ export class Race {
             this.event({ fx: 'splash', x, z });
             // Leaves a slippery puddle for a few seconds.
             const pm = makeEntityMesh('t:puddle');
-            pm.position.set(x, 0.07, z);
+            pm.position.set(x, 0.07 + tr.hAt(x, z), z);
             this.scene.add(pm);
             this.traps.push({ id: this.nextEnt++, type: 'puddle', mesh: pm, x, z, owner: pr.owner, life: 6, armed: 0.3 });
           }
@@ -1208,14 +1220,14 @@ export class Race {
             pr.vx += ((dx / d) * v - pr.vx) * Math.min(1, dt * 5);
             pr.vz += ((dz / d) * v - pr.vz) * Math.min(1, dt * 5);
           }
-          if (d < 2.4 && Math.abs(pr.y - (sp.y + 1.5)) < 2.5) {
+          if (d < 2.4 && Math.abs(pr.y + tr.hAt(pr.x, pr.z) - (sp.y + 1.5)) < 2.5) {
             done = true;
             this.santaWin(pr.owner);
           }
         }
         pr.vy -= 6 * dt;
         pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.z += pr.vz * dt;
-        pr.mesh.position.set(pr.x, pr.y, pr.z);
+        pr.mesh.position.set(pr.x, pr.y + tr.hAt(pr.x, pr.z), pr.z);
         if (pr.t > 1.6 || pr.y < 0) {
           done = true;
           this.particles.emit(pr.x, Math.max(pr.y, 0.3), pr.z, 20, { color: '#ffffff', speed: 5, up: 3, life: 0.6 });
@@ -1235,7 +1247,7 @@ export class Race {
         if (pr.t < 1.4) pr.s += pr.v * dt;
         else pr.s -= pr.v * 0.8 * dt;
         const p = tr.point(pr.s, pr.lat);
-        pr.mesh.position.set(p.x, tr.ground(pr.s) + 1, p.z);
+        pr.mesh.position.set(p.x, tr.ground(pr.s) + 1 + tr.hill(pr.s), p.z);
         pr.mesh.rotation.y += dt * 15;
         if (pr.t > 3.2 || tr.inPit(pr.s)) done = true;
         for (const k of this.karts) {
@@ -1285,7 +1297,7 @@ export class Race {
       f.t += dt;
       const m = f.mesh;
       const tgt = f.target;
-      const goal = new THREE.Vector3(tgt.x, tgt.y + 2.2, tgt.z);
+      const goal = new THREE.Vector3(tgt.x, tgt.y + 2.2 + this.track.hill(tgt.s), tgt.z);
       if (!f.landed) {
         m.position.lerp(goal, Math.min(1, dt * 3.2));
         if (m.position.distanceTo(goal) < 2 || f.t > 2.5) {
@@ -1326,17 +1338,21 @@ export class Race {
     const tr = this.track;
     for (const k of this.karts) {
       const m = k.mesh;
-      m.position.set(k.x, k.y, k.z);
+      let lift = tr.hill(k.s);
+      // Bumpety-bump up the museum steps.
+      if (tr.onSteps(k.s) && k.y < 0.2) lift += Math.abs(Math.sin(k.s * 1.8)) * 0.18;
+      m.position.set(k.x, k.y + lift, k.z);
       const driftYaw = k.driftDir ? -k.driftDir * 0.38 : 0;
+      m.rotation.order = 'YXZ';
       m.rotation.y = k.heading + driftYaw + k.spinAngle;
-      m.rotation.x = 0;
+      m.rotation.x = k.y < 0.5 ? -Math.atan(tr.slope(k.s)) * Math.cos(driftYaw + k.spinAngle) : 0;
       m.rotation.z = 0;
       if (k.trick) {
         const a = k.trick.t / k.trick.dur;
         const e = (a < 0.5 ? 2 * a * a : 1 - 2 * (1 - a) * (1 - a)) * Math.PI * 2;
         const ty = k.trick.type;
-        if (ty === 'flip') m.rotation.x = e;
-        else if (ty === 'backflip') m.rotation.x = -e;
+        if (ty === 'flip') m.rotation.x += e;
+        else if (ty === 'backflip') m.rotation.x -= e;
         else if (ty === 'rollR') m.rotation.z = -e;
         else if (ty === 'rollL') m.rotation.z = e;
         else m.rotation.y += e;
@@ -1383,8 +1399,11 @@ export class Race {
     const back = p.boostT > 0 ? 9 : 8;
     const behind = this.input.lookBack;
     const dir = behind ? -1 : 1;
-    const want = new THREE.Vector3(p.x - fx * back * dir, Math.max(p.y, -2) + 3.6, p.z - fz * back * dir);
-    const look = new THREE.Vector3(p.x + fx * 5 * dir, Math.max(p.y, -2) + 1.2, p.z + fz * 5 * dir);
+    const tr = this.track;
+    const base = Math.max(p.y, -2);
+    const camH = Math.max(tr.hill(p.s), tr.hill(p.s - back * dir));
+    const want = new THREE.Vector3(p.x - fx * back * dir, base + camH + 3.6, p.z - fz * back * dir);
+    const look = new THREE.Vector3(p.x + fx * 5 * dir, base + tr.hill(p.s + 5 * dir) + 1.2, p.z + fz * 5 * dir);
     if (behind !== this.wasLookingBack) {
       // Swing straight round instead of sliding through the kart.
       this.wasLookingBack = behind;

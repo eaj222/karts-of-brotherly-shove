@@ -48,6 +48,37 @@ export const COURSES = {
     crates: [90, 190, 420, 500],
     scenery: 'market',
   },
+  parkway: {
+    id: 'parkway',
+    name: 'Parkway Climb',
+    blurb: 'Up the flag-lined Parkway, round the fountain, then race up the museum steps and bomb down to the river.',
+    ctrl: [
+      [0, -260], [0, -150], [0, -60], [-14, -8], [-20, 20], [-16, 50],
+      [-30, 150], [-60, 240], [-70, 300], [-78, 350], [-86, 400],
+      [-100, 440], [-145, 456], [-195, 444], [-230, 400], [-250, 330],
+      [-258, 220], [-256, 100], [-250, -30], [-238, -160],
+      [-210, -250], [-150, -300], [-80, -318], [-30, -300],
+    ],
+    roadHalf: 10,
+    wall: 20,
+    ramp: null,
+    wash: null,
+    // Heights along the road: [x, z, height, 'lin' for a straight climb].
+    hills: [[-73, 318, 0, 'lin'], [-84, 388, 16], [-185, 446, 16], [-252, 290, 0]],
+    steps: [[-73, 318], [-84, 388]],
+    mounds: [[-140, 500, 55, 16]],
+    museum: [-140, 505],
+    fountain: [14, 20],
+    river: -300,
+    waterWorks: [-285, 40],
+    flags: [[0, -230], [-64, 262]],
+    kickers: [[-253, -60]],
+    pickupRows: [[0, -200], [-30, 150], [-150, 455], [-257, 150], [-120, -312]],
+    coinLines: [[0, -110, 4], [-76, 330, 0], [-212, 428, 0], [-256, 40, -4], [-60, -312, 0]],
+    extraPads: [[-68, 290, -5], [-68, 290, 0], [-68, 290, 5]],
+    cones: [[-257, 170, 4], [-254, 30, -4], [-244, -120, 3]],
+    scenery: 'parkway',
+  },
 };
 
-export const COURSE_ORDER = ['broad', 'market'];
+export const COURSE_ORDER = ['broad', 'market', 'parkway'];

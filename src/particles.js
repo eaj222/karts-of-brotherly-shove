@@ -21,8 +21,9 @@ export class Particles {
     this.tmp = new THREE.Color();
   }
 
-  emit(x, y, z, count, { color = '#ffffff', speed = 4, up = 2, life = 0.6, gravity = 9, spread = 1 } = {}) {
+  emit(x, y, z, count, { color = '#ffffff', speed = 4, up = 2, life = 0.6, gravity = 9, spread = 1, abs = false } = {}) {
     this.tmp.set(color);
+    if (!abs && this.heightAt) y += this.heightAt(x, z);
     for (let n = 0; n < count; n++) {
       const i = this.next;
       this.next = (this.next + 1) % this.max;

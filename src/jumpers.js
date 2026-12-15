@@ -107,7 +107,7 @@ export class Jumpers {
   place(j, hop) {
     const tr = this.race.track;
     const f = tr.frame(j.s);
-    j.mesh.position.set(f.x + f.nx * j.lat, Math.max(0, tr.ground(j.s)) + hop, f.z + f.nz * j.lat);
+    j.mesh.position.set(f.x + f.nx * j.lat, Math.max(0, tr.ground(j.s)) + hop + tr.hill(j.s), f.z + f.nz * j.lat);
     // Face across the road, toward where they're heading.
     j.mesh.rotation.y = Math.atan2(-j.side * f.nx, -j.side * f.nz);
   }
