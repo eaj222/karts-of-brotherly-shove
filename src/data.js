@@ -89,13 +89,16 @@ export const ITEMS = {
   mustard: { name: 'Mustard Slick', icon: '🟡', uses: 1 },
   pigeons: { name: 'Pigeon Flock', icon: '🐦', uses: 1 },
   snowball: { name: 'The Snowball', icon: '❄️', uses: 1 },
+  strut: { name: 'Mummer Strut', icon: '🪶', uses: 1 },
+  bell: { name: 'Cracked Bell', icon: '🔔', uses: 1 },
+  waterice: { name: 'Water Ice', icon: '🍧', uses: 1 },
 };
 
 // Item odds by race position bucket (front, middle, back).
 export const ITEM_ODDS = {
-  front: { lid: 3, pothole: 3, mustard: 3, pretzel: 2, battery: 2, cheesesteak: 1, balloon: 1 },
-  middle: { pretzel: 3, balloon: 3, battery: 2, cheesesteak: 2, pothole: 1, mustard: 1, lid: 1, pigeons: 1, hoagie: 1 },
-  back: { cheesesteak: 4, hoagie: 3, pigeons: 3, balloon: 2, pretzel: 1 },
+  front: { lid: 3, pothole: 3, mustard: 3, pretzel: 2, battery: 2, cheesesteak: 1, balloon: 1, waterice: 1 },
+  middle: { pretzel: 3, balloon: 3, battery: 2, cheesesteak: 2, pothole: 1, mustard: 1, lid: 1, pigeons: 1, hoagie: 1, waterice: 2, bell: 2 },
+  back: { cheesesteak: 4, hoagie: 3, pigeons: 3, balloon: 2, pretzel: 1, bell: 2, strut: 2, waterice: 1 },
 };
 
 export const LINGO = {
@@ -223,6 +226,9 @@ export const WIPEOUT_BY = {
   barrel: ['Hot! Hot barrel!', 'Watch the barrel fire, jawn!'],
   stall: ['Sorry about the peppers!', 'Knocked over the lemons!'],
   fountain: ['Fountain got me! I\'m drippin\'!', 'Who turned the fountain on the street?!', 'Free car wash, I guess!'],
+  strut: ['Run over by a string band!', 'Sequins! Everywhere! I\'m blind!', 'Got strutted on!'],
+  bell: ['That bell rang my bell!', 'Ding dong, I\'m wrong!', 'My ears are still ringin\'!'],
+  waterice: ['BRAIN FREEZE!', 'Cherry water ice to the face!', 'Ow, my head! Too cold!'],
   geese: ['Geese! Why is it always geese?!', 'That goose looked me dead in the eye!', 'Honk if you hate geese!'],
   boathouse: ['Who parked a boathouse there?!'],
   cone: ['Cones! On a race day?!', 'PennDOT strikes again!', 'Who leaves cones in the lane?!'],

@@ -22,6 +22,12 @@ An original, Philly-themed 3D arcade kart racer that runs in any modern browser.
 
 Everything is drawn with simple shapes in code and every sound is synthesized, so there are no art or audio files.
 
+## New items
+
+- **Mummer Strut 🪶**: a sequined feather fan and string-band music. For 7.5 seconds you're faster and can't be hit, and anyone you bump spins out. Rare, and mostly shows up near the back.
+- **Cracked Bell 🔔**: a shockwave that spins out every kart within about 15 m.
+- **Water Ice 🍧**: a cup of cherry water ice lobbed at the kart ahead. It gives them brain freeze and slows them for a few seconds. You can drag it behind you like the other throwables.
+
 ## Cheesesteak Cup (Grand Prix)
 
 Pick **🏆 Cheesesteak Cup** in the Course row to race all four courses in a row against the same seven racers. Points by place (15, 12, 10, 8, 6, 4, 2, 1) add up, and the standings show after every race. Finish top three overall for a gold, silver or bronze cup and a coin prize (60, 40, 25). Your best cup on each difficulty shows on the Cup card.

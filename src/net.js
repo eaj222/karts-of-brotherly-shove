@@ -185,12 +185,14 @@ export class Net {
         return true;
       }
       case 'boost': race.boost(me, m.d); return true;
+      case 'strut': race.startStrut(me, m.d); return true;
       case 'gotem': race.cheer(m.name, m.line); return true;
       case 'santa': race.santaWin(race.karts[m.idx]); return true;
       case 'fx':
         if (m.fx === 'puff') race.particles.emit(m.x, m.y + 1, m.z, 40, { color: m.kind === 'zombie' ? '#8fc26a' : m.kind === 'santa' ? '#ffffff' : '#ff3fa4', speed: 6, up: 4, life: 0.8, gravity: 4, spread: 1.2, abs: true });
         else if (m.fx === 'splash') { race.particles.emit(m.x, 0.5, m.z, 50, { color: '#7fd6ff', speed: 12, up: 5, life: 0.7, spread: 3 }); race.sound.splash(); }
         else if (m.fx === 'radio') race.radio([m.who, m.line]);
+        else if (m.fx === 'shock') { race.shockwave(m.x, m.z, m.y); race.sound.bell(true); }
         else if (m.fx === 'speak') race.speak(m.text, m.who, 3);
         return true;
       default: return false;
@@ -255,7 +257,7 @@ export class Net {
     const k = race.karts.map((c) => [
       r2(c.x), r2(c.y), r2(c.z), r2(c.heading), r2(c.speed), r2(c.spinAngle), c.driftDir,
       c.trick ? c.trick.type : 0, c.trick ? r2(c.trick.t) : 0, c.place, c.lap,
-      c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0),
+      c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0) | (c.strutT > 0 ? 8 : 0),
       c.item || 0, c.itemUses, c.rollT > 0 ? 1 : 0, c.tokens, c.slowT > 0 ? 1 : 0, c.held || 0,
     ]);
     const e = [];
@@ -291,6 +293,7 @@ export class Net {
         c.tokens = tokens;
         c.shieldT = flags & 2 ? 1 : 0;
         if (c.shieldT) race.addLid(c);
+        c.strutVis = !!(flags & 8);
         return;
       }
       c.net = { x, y, z, h, spd, at: now };
@@ -304,6 +307,7 @@ export class Net {
       c.shieldT = flags & 2 ? 1 : 0;
       if (c.shieldT) race.addLid(c);
       c.courtT = flags & 4 ? 0 : 1;
+      c.strutVis = !!(flags & 8);
       c.mesh.visible = !!(flags & 4);
     });
     // Items in flight, traps, pigeons and jump-outs

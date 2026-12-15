@@ -9,7 +9,7 @@ import { customVoice } from './audio.js';
 import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS } from './data.js';
 
 // Items you can drag behind your kart as a shield.
-const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard']);
+const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard', 'waterice']);
 
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -425,6 +425,24 @@ export class Race {
       }
     }
     if (k.slowT > 0) { top *= 0.6; k.slowT -= dt; }
+    if (k.strutT > 0) {
+      // Mummer Strut: faster, glittering, untouchable.
+      k.strutT -= dt;
+      top += 7;
+      if (Math.random() < 0.8) {
+        this.particles.emit(k.x, k.y + 1.2, k.z, 2, { color: pick(['#ffd23f', '#ff3fa4', '#3fd0ff', '#ffffff', '#7a2bd1']), speed: 4, up: 2, life: 0.5, spread: 1.6 });
+      }
+      if (k.isPlayer) {
+        k.strutBeat = (k.strutBeat || 0) - dt;
+        if (k.strutBeat <= 0) {
+          k.strutBeat = 0.16;
+          const notes = [523, 659, 784, 659, 587, 698, 880, 698];
+          k.strutNote = ((k.strutNote || 0) + 1) % notes.length;
+          this.sound.blip(notes[k.strutNote], 0.12, 'square', 0.07);
+        }
+      }
+      if (k.strutT <= 0 && k.isPlayer) this.popup('Strut\'s over!', '#ffffff');
+    }
     // Kid Kensington's comeback: fights harder from the back half of the pack.
     if (k.spec.driver.id === 'kid' && this.state === 'racing') {
       const back = k.place > Math.ceil(this.karts.length / 2);
@@ -664,6 +682,10 @@ export class Race {
           a.z -= nz * over * pa;
           b.x += nx * over * pb;
           b.z += nz * over * pb;
+          if (a.strutT > 0 !== b.strutT > 0 && this.role !== 'guest') {
+            const [st, victim] = a.strutT > 0 ? [a, b] : [b, a];
+            if (this.hit(victim, st, 'spin', 1.0, 'strut')) victim.speed *= 0.5;
+          }
           if ((a.isPlayer || b.isPlayer) && a.hitCooldown <= 0) {
             this.sound.blip(160, 0.08, 'triangle', 0.15);
             a.hitCooldown = 0.3;
@@ -1066,8 +1088,9 @@ export class Race {
     const gapAhead = ahead ? this.gap(k, ahead) : 999;
     const gapBehind = behind ? this.gap(behind, k) : 999;
     switch (k.item) {
-      case 'cheesesteak': case 'hoagie': case 'lid': case 'pigeons': return true;
-      case 'pretzel': case 'balloon': return gapAhead < 35 || Math.random() < 0.15;
+      case 'cheesesteak': case 'hoagie': case 'lid': case 'pigeons': case 'strut': return true;
+      case 'pretzel': case 'balloon': case 'waterice': return gapAhead < 35 || Math.random() < 0.15;
+      case 'bell': return this.karts.some((o) => o !== k && (o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 12 * 12) || Math.random() < 0.05;
       case 'battery': case 'pothole': case 'mustard': return gapBehind < 25 || Math.random() < 0.15;
       default: return true;
     }
@@ -1193,6 +1216,26 @@ export class Race {
         }
         break;
       }
+      case 'strut':
+        if (k.isRemote) this.net.send({ t: 'strut', d: 7.5 });
+        if (!k.isMirror) this.startStrut(k, 7.5);
+        break;
+      case 'bell':
+        this.ringBell(k);
+        break;
+      case 'waterice': {
+        let tgt = null;
+        let best = 1e9;
+        for (const o of this.karts) {
+          if (o === k || o.courtT > 0 || o.finished) continue;
+          const g = this.gap(k, o);
+          if (g > 4 && g < 80 && g < best) { best = g; tgt = o; }
+        }
+        if (tgt) this.lob(k, tgt.s + Math.max(tgt.speed, 0) * 0.85, tgt.lat, 'waterice', 3.5, 0);
+        else this.lob(k, k.s + 30, k.lat, 'waterice', 3.5, 0);
+        if (k.isPlayer && tgt) this.hud.feed(`Water ice headed for ${tgt.name}!`);
+        break;
+      }
       case 'snowball': {
         const m = makeEntityMesh('p:snowball');
         this.scene.add(m);
@@ -1206,6 +1249,49 @@ export class Race {
     k.itemUses--;
     if (k.itemUses <= 0) k.item = null;
     void tr;
+  }
+
+  startStrut(k, t) {
+    k.strutT = t;
+    k.spinT = 0;
+    k.slowT = 0;
+    k.boostT = Math.max(k.boostT, 0.6);
+    if (k.isPlayer) {
+      this.popup('MUMMER STRUT! 🪶', '#ffd23f', 'announcer');
+      this.radio(['Big Sal', 'Here comes a one-kart string band! Get outta the way!']);
+    }
+  }
+
+  // Cracked Bell: a shockwave that spins out everybody close by.
+  ringBell(k) {
+    this.sound.bell(true);
+    this.shockwave(k.x, k.z, k.y + this.track.hill(k.s));
+    this.event({ fx: 'shock', x: k.x, z: k.z, y: k.y + this.track.hill(k.s) });
+    let n = 0;
+    for (const o of this.karts) {
+      if (o === k || Math.abs(o.y - k.y) > 3) continue;
+      if ((o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 15 * 15 && this.hit(o, k, 'spin', 1.1, 'bell')) n++;
+    }
+    if (k.isPlayer) this.popup(n ? `DING! Rang ${n} bell${n > 1 ? 's' : ''}!` : 'DING!', '#ffd23f', 'announcer');
+  }
+
+  shockwave(x, z, y) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.25, 6, 32), new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.9 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(x, y + 0.6, z);
+    this.scene.add(ring);
+    this.particles.emit(x, y + 1, z, 30, { color: '#ffd23f', speed: 14, up: 2, life: 0.5, spread: 2, abs: true });
+    let t = 0;
+    const grow = () => {
+      if (this.disposed) { this.scene.remove(ring); return; }
+      t += 1 / 60;
+      const r = 1 + t * 32;
+      ring.scale.set(r, r, 1);
+      ring.material.opacity = Math.max(0, 0.9 - t * 1.9);
+      if (t < 0.5) requestAnimationFrame(grow);
+      else this.scene.remove(ring);
+    };
+    requestAnimationFrame(grow);
   }
 
   lob(k, s, lat, type, radius, spin) {
@@ -1228,7 +1314,7 @@ export class Race {
   }
 
   hit(target, by, kind, dur, cause) {
-    if (target.courtT > 0 || target.invulnT > 0 || target.finished) return false;
+    if (target.courtT > 0 || target.invulnT > 0 || target.finished || target.strutT > 0) return false;
     if (target.held && kind !== 'slow') {
       // The item you're dragging takes the hit instead of you.
       const name = ITEMS[target.held].name;
@@ -1315,7 +1401,17 @@ export class Race {
           }
           for (const k of this.karts) {
             if (k === pr.owner) continue;
-            if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) this.hit(k, pr.owner, 'spin', pr.spin, pr.type);
+            if ((k.x - x) ** 2 + (k.z - z) ** 2 < pr.radius * pr.radius && k.y < 3) {
+              if (pr.type === 'waterice') {
+                // Brain freeze: slowed down, no spin.
+                if (this.hit(k, pr.owner, 'slow', 0, 'waterice') && !k.isRemote) {
+                  k.slowT = 2.6;
+                  k.spinT = 0;
+                  k.invulnT = 0;
+                  if (k.isPlayer) this.popup('BRAIN FREEZE! 🍧', '#ff6fb0');
+                }
+              } else this.hit(k, pr.owner, 'spin', pr.spin, pr.type);
+            }
           }
         }
       } else if (pr.type === 'snowball') {
@@ -1478,6 +1574,21 @@ export class Race {
       if (k.invulnT > 0 && k.courtT <= 0) m.visible = Math.floor(this.time * 14) % 2 === 0;
       else if (k.courtT <= 0) m.visible = true;
       if (k.lid && k.shieldT <= 0) { m.remove(k.lid); k.lid = null; }
+      // Mummer Strut: a big feathered fan behind the driver.
+      const strutting = k.strutT > 0 || k.strutVis;
+      if (strutting && !k.fan) {
+        k.fan = new THREE.Group();
+        const cols = ['#ffd23f', '#ff3fa4', '#3fd0ff', '#7a2bd1', '#1e8a4c', '#ff8a1a', '#ffffff'];
+        for (let i = 0; i < 7; i++) {
+          const f = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.9, 5), mat(cols[i], { emissive: cols[i] }));
+          const a = -1.2 + (i / 6) * 2.4;
+          f.position.set(Math.sin(a) * 0.9, 1.6 + Math.cos(a) * 0.9, -1.1);
+          f.rotation.z = -a;
+          k.fan.add(f);
+        }
+        m.add(k.fan);
+      } else if (!strutting && k.fan) { m.remove(k.fan); k.fan = null; }
+      if (k.fan) k.fan.rotation.z = Math.sin(this.time * 12) * 0.12;
       if ((k.held || null) !== (k.heldShown || null)) {
         if (k.heldMesh) m.remove(k.heldMesh);
         k.heldMesh = k.held ? makeHeldMesh(k.held) : null;
@@ -1553,6 +1664,14 @@ export function makeEntityMesh(kind) {
     case 'p:balloon': return new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), mat('#4fb3ff'));
     case 'p:battery': return new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.7, 8), mat('#2b2b2b'));
     case 'p:snowball': return buildSnowball();
+    case 'p:waterice': {
+      const g = new THREE.Group();
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 0.7, 12), mat('#ffffff'));
+      const ice = new THREE.Mesh(new THREE.SphereGeometry(0.47, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat('#e8254a'));
+      ice.position.y = 0.35;
+      g.add(cup, ice);
+      return g;
+    }
     case 't:pothole': {
       const m = new THREE.Group();
       const hole = new THREE.Mesh(new THREE.CircleGeometry(1.6, 14), new THREE.MeshBasicMaterial({ color: '#141414' }));
@@ -1588,7 +1707,7 @@ export function animateFlock(m, time) {
 
 // What an item looks like while you drag it behind your kart.
 function makeHeldMesh(type) {
-  if (type === 'pretzel' || type === 'balloon' || type === 'battery') return makeEntityMesh('p:' + type);
+  if (type === 'pretzel' || type === 'balloon' || type === 'battery' || type === 'waterice') return makeEntityMesh('p:' + type);
   if (type === 'mustard') {
     const g = new THREE.Group();
     const bottle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.7, 12), mat('#f2c230'));
