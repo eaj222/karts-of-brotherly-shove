@@ -12,6 +12,7 @@ export const KART_BODIES = {
   hoagie: { name: 'Hoagie Roll', blurb: 'A long sesame roll, toppings spilling out', top: 0.8, accel: -1, turn: 0, mass: 0 },
   icecart: { name: 'Water Ice Cart', blurb: 'A street pushcart with a striped umbrella', top: -0.5, accel: 1.5, turn: 0.05, mass: -0.2 },
   bus: { name: 'Mini Bus', blurb: 'A stubby city bus. Route sign reads JAWN', top: 0.3, accel: -0.5, turn: -0.15, mass: 0.6 },
+  ring: { name: 'Ring Rider', blurb: 'A boxing ring on wheels, ropes and all', top: 0.3, accel: 0.8, turn: 0.03, mass: 0, unlock: 'kid' },
 };
 
 export const WHEELS = {
@@ -58,7 +59,18 @@ export const DRIVERS = [
     bio: 'Parking enforcer with a ticket book and zero mercy. The rival.',
     lines: ["You're double-parked.", 'Ticket for you, hon.', 'Meter just ran out!'],
   },
+  {
+    id: 'kid', name: 'Kid Kensington', weight: 'medium', kart: 'ring', wheels: 'manhole', unlock: 'kid',
+    skin: '#d8a27a', shirt: '#b5162b', pants: '#2b2b2b', hat: 'headband', hair: '#3a2416', paint: '#2b6cd1',
+    bio: 'Scrappy underdog from a corner boxing gym. Trains on the museum steps. Fights harder the further back he is.',
+    lines: ['One more round!', 'Kensington don\'t quit!', 'I been knocked down before, jawn!'],
+  },
 ];
+
+// Locked racers and karts, and how to earn them.
+export const UNLOCKS = {
+  kid: { label: 'Kid Kensington and the Ring Rider kart', how: 'Run the museum steps and finish top 3 on Parkway Climb' },
+};
 
 export const DIFFICULTIES = {
   plain: { name: 'Plain', blurb: 'Chill computer racers, gentle items', aiSpeed: 0.84, aiItemSkill: 0.35, rubber: 0.12 },
@@ -104,6 +116,10 @@ export const STEPS = {
     ['Big Sal', 'Somebody cue the trumpets! They ran the steps!'],
     ['Tina from Tacony', 'Up the steps in a go-kart. Don\'t try that at home. Or at the museum.'],
     ['Big Sal', 'Who needs a training montage? Just floor it!'],
+  ],
+  kid: [
+    ['Big Sal', 'Kid Kensington takes the steps like he owns \'em! The whole gym is screamin\'!'],
+    ['Tina from Tacony', 'That kid runs these steps every morning. Today he did it in a boxing ring on wheels.'],
   ],
 };
 

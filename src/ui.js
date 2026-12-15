@@ -1,5 +1,5 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
-import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS } from './data.js';
+import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS, UNLOCKS } from './data.js';
 import { COURSES, COURSE_ORDER } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
@@ -321,7 +321,15 @@ export class Menus {
   }
 
   allDrivers() {
-    return [...DRIVERS, ...this.save.customRacers.map((c) => ({ ...c, custom: true }))];
+    return [...DRIVERS.filter((d) => this.isUnlocked(d.unlock)), ...this.save.customRacers.map((c) => ({ ...c, custom: true }))];
+  }
+
+  isUnlocked(key) {
+    return !key || this.save.unlocked.includes('earn:' + key);
+  }
+
+  kartBodies() {
+    return Object.entries(KART_BODIES).filter(([, k]) => this.isUnlocked(k.unlock));
   }
 
   driver() {
@@ -354,6 +362,13 @@ export class Menus {
       });
       grid.appendChild(b);
     }
+    for (const d of DRIVERS.filter((x) => !this.isUnlocked(x.unlock))) {
+      const b = document.createElement('button');
+      b.className = 'card locked';
+      b.disabled = true;
+      b.innerHTML = `🔒 ${escapeHtml(d.name)}<small>${escapeHtml(UNLOCKS[d.unlock].how)}</small>`;
+      grid.appendChild(b);
+    }
     const add = document.createElement('button');
     add.className = 'card';
     add.innerHTML = '+ New racer<small>Make your own</small>';
@@ -366,7 +381,7 @@ export class Menus {
   renderKart() {
     const kg = $('#kart-grid');
     kg.innerHTML = '';
-    for (const [id, k] of Object.entries(KART_BODIES)) {
+    for (const [id, k] of this.kartBodies()) {
       kg.appendChild(this.card(k.name, k.blurb, id === this.choice.kart, () => { this.choice.kart = id; this.renderKart(); this.preview(); }));
     }
     const wg = $('#wheel-grid');
@@ -517,7 +532,7 @@ export class Menus {
     for (const h of this.hatsList()) hg.appendChild(this.card(h.name, '', d.hat === h.id, () => { d.hat = h.id; re(); }));
     const kg = $('#c-kart');
     kg.innerHTML = '';
-    for (const [id, k] of Object.entries(KART_BODIES)) kg.appendChild(this.card(k.name, '', d.kart === id, () => { d.kart = id; re(); }));
+    for (const [id, k] of this.kartBodies()) kg.appendChild(this.card(k.name, '', d.kart === id, () => { d.kart = id; re(); }));
     const whg = $('#c-wheels');
     whg.innerHTML = '';
     for (const [id, w] of this.wheelsList()) whg.appendChild(this.card(w.name, '', d.wheels === id, () => { d.wheels = id; re(); }));
@@ -666,6 +681,11 @@ export class Menus {
     if (!Number.isFinite(earned)) earned = 0;
     this.save.coins = (this.save.coins || 0) + earned;
     msg += ` +${earned} coins (${mine.coins} grabbed, ${PLACE_BONUS[me - 1] || 4} for ${ordinal(me)}${mine.santa ? ', 25 for hitting Santa' : ''}). You have 🪙 ${this.save.coins} to spend in the Coin shop.`;
+    // Unlock Kid Kensington: run the steps and podium on Parkway Climb.
+    if (courseId === 'parkway' && me <= 3 && mine.ranSteps && !this.isUnlocked('kid')) {
+      this.save.unlocked.push('earn:kid');
+      cupMsg += ` 🥊 UNLOCKED: ${UNLOCKS.kid.label}! Pick him on the racer screen.`;
+    }
     $('#r-best').textContent = (msg + cupMsg).trim();
     this.persist();
     this.show('results');

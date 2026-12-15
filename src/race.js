@@ -335,6 +335,16 @@ export class Race {
       }
     }
     if (k.slowT > 0) { top *= 0.6; k.slowT -= dt; }
+    // Kid Kensington's comeback: fights harder from the back half of the pack.
+    if (k.spec.driver.id === 'kid' && this.state === 'racing') {
+      const back = k.place > Math.ceil(this.karts.length / 2);
+      if (back) top *= 1.07;
+      if (back && !k.comebackOn && k.isPlayer && this.time - (k.comebackPopT || -99) > 20) {
+        k.comebackPopT = this.time;
+        this.popup('Comeback mode! 🥊', '#ff5a5a', 'announcer');
+      }
+      k.comebackOn = back;
+    }
     // Hills: slower going up, faster coming down. The steps are rough going
     // unless you hit them with a boost.
     const slope = tr.slope(k.s);
@@ -643,9 +653,13 @@ export class Race {
   laps(k) {
     const L = this.track.length;
     const st = this.track.steps;
+    if (st && k.prevS < st[1] && k.s >= st[1] && k.s - k.prevS < 20) k.ranSteps = true;
     if (st && k.isPlayer && k.prevS < st[1] && k.s >= st[1] && k.s - k.prevS < 20) {
       this.popup(pick(STEPS.popup), '#ffd23f', 'announcer');
-      if (this.time - (this.stepsRadioT || -99) > 40) { this.stepsRadioT = this.time; this.radio(pick(STEPS.radio)); }
+      if (this.time - (this.stepsRadioT || -99) > 40) {
+        this.stepsRadioT = this.time;
+        this.radio(k.spec.driver.id === 'kid' ? pick(STEPS.kid) : pick(STEPS.radio));
+      }
     }
     if (k.prevS > L * 0.75 && k.s < L * 0.25) {
       k.lap++;
@@ -698,7 +712,7 @@ export class Race {
         const remain = (LAPS + 1 - k.lap) * this.track.length - k.s;
         time = this.raceTime + Math.max(0, remain) / avg;
       }
-      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, coins: k.coinsGot || 0, santa: this.santaWinner === k, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
+      return { name: k.name, isPlayer: k.isPlayer, isFriend: k.isHuman && !k.isPlayer, ranSteps: !!k.ranSteps, coins: k.coinsGot || 0, santa: this.santaWinner === k, time, best: k.lapTimes.length ? Math.min(...k.lapTimes) : null, done: k.finished };
     });
     rows.sort((a, b) => {
       if (a.done && b.done) return a.time - b.time;

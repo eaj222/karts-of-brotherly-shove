@@ -26,6 +26,10 @@ Everything is drawn with simple shapes in code and every sound is synthesized, s
 
 Pick **🏆 Cheesesteak Cup** in the Course row to race all four courses in a row against the same seven racers. Points by place (15, 12, 10, 8, 6, 4, 2, 1) add up, and the standings show after every race. Finish top three overall for a gold, silver or bronze cup and a coin prize (60, 40, 25). Your best cup on each difficulty shows on the Cup card.
 
+## Kid Kensington (unlockable)
+
+An underdog boxer from a corner gym who trains on the museum steps. Unlock him, and his **Ring Rider** kart (a boxing ring on wheels), by running the museum steps and finishing top 3 on Parkway Climb. His **Comeback** ability gives him extra top speed whenever he's in the back half of the pack. Until you unlock him, he still shows up as a rival.
+
 ## Race a friend
 
 Two phones can race each other (plus 6 computer racers). One player taps **Race a friend → Host a race** and reads out the 4-letter code; the other taps **Race a friend**, types the code and taps **Join**.

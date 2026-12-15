@@ -143,7 +143,7 @@ function addHat(head, d) {
       break;
     }
     case 'headband': {
-      const b = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 8, 20), kmat('#d9452b'));
+      const b = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 8, 20), kmat(d.id === 'kid' ? '#ffffff' : '#d9452b'));
       b.rotation.x = Math.PI / 2;
       b.position.y = 0.1;
       head.add(b);
@@ -237,6 +237,14 @@ export function buildDriver(d) {
   g.add(torso);
   if (d.id === 'joey') g.add(rbox(0.5, 0.45, 0.02, '#ffffff', 0, 0.25, 0.2)); // apron
   if (d.id === 'marge') g.add(rbox(0.56, 0.2, 0.39, '#f2c230', 0, 0.42, 0)); // safety stripe
+  if (d.id === 'kid') {
+    // Hoodie hood and a little KK on the chest.
+    const hood = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.09, 8, 16), kmat(d.shirt));
+    hood.position.set(0, 0.62, -0.12);
+    hood.rotation.x = 1.2;
+    g.add(hood);
+    g.add(rbox(0.2, 0.1, 0.02, '#ffffff', 0, 0.42, 0.2));
+  }
   if (d.id === 'sal') {
     [-1, 1].forEach((s) => {
       const cape = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.12, 10), kmat('#ffcc22'));
@@ -256,7 +264,9 @@ export function buildDriver(d) {
     arm.position.set(s * 0.32, 0.35, 0.25);
     arm.rotation.x = Math.PI / 2.6;
     g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat(d.skin));
+    const hand = d.id === 'kid'
+      ? new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), kmat('#d42a2a'))
+      : new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat(d.skin));
     hand.position.set(s * 0.25, 0.25, 0.5);
     g.add(hand);
   });
@@ -357,6 +367,25 @@ export function buildKart(spec) {
       body.add(lid);
       seatY = 0.8;
       seatZ = -0.35;
+      break;
+    }
+    case 'ring': {
+      // A boxing ring: canvas floor, corner posts, three ropes.
+      body.add(rbox(1.7, 0.4, 2.5, '#2a2a2a', 0, 0.45, 0));
+      body.add(rbox(1.66, 0.06, 2.46, paint, 0, 0.68, 0));
+      const ropes = ['#d42a2a', '#ffffff', '#2b6cd1'];
+      for (const [px, pz] of [[-0.78, -1.18], [0.78, -1.18], [-0.78, 1.18], [0.78, 1.18]]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.75, 8), kmat('#c0c0c0', { metalness: 0.7, roughness: 0.3 }));
+        post.position.set(px, 1.05, pz);
+        body.add(post);
+        body.add(rbox(0.14, 0.2, 0.14, pz > 0 ? '#d42a2a' : '#2b6cd1', px, 1.25, pz));
+      }
+      ropes.forEach((c, i) => {
+        const y = 0.85 + i * 0.17;
+        body.add(rbox(1.56, 0.035, 0.035, c, 0, y, 1.18));
+        for (const sx of [-0.78, 0.78]) body.add(rbox(0.035, 0.035, 2.36, c, sx, y, 0));
+      });
+      seatY = 0.72;
       break;
     }
     case 'bus': {
