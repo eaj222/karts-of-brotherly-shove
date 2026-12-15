@@ -92,13 +92,27 @@ export const ITEMS = {
   strut: { name: 'Mummer Strut', icon: '🪶', uses: 1 },
   bell: { name: 'Cracked Bell', icon: '🔔', uses: 1 },
   waterice: { name: 'Water Ice', icon: '🍧', uses: 1 },
+  cones: { name: 'Construction Cones', icon: '🚧', uses: 1 },
+  grease: { name: 'Greased Pole', icon: '🧈', uses: 1 },
+  tow: { name: 'The Tow Truck', icon: '🛻', uses: 1 },
+  mystery: { name: 'Mystery Jawn', icon: '❓', uses: 1 },
 };
+
+// What a Mystery Jawn can turn out to be when it's a dud.
+export const DUDS = [
+  'A lost parking ticket. Jawn.',
+  'Half a soft pretzel. Somebody bit it.',
+  'A SEPTA token from 1987.',
+  'One flip-flop from down the shore.',
+  'A coupon for a pothole repair that never shows up.',
+  'A rubber band. That\'s it. That\'s the jawn.',
+];
 
 // Item odds by race position bucket (front, middle, back).
 export const ITEM_ODDS = {
-  front: { lid: 3, pothole: 3, mustard: 3, pretzel: 2, battery: 2, cheesesteak: 1, balloon: 1, waterice: 1 },
-  middle: { pretzel: 3, balloon: 3, battery: 2, cheesesteak: 2, pothole: 1, mustard: 1, lid: 1, pigeons: 1, hoagie: 1, waterice: 2, bell: 2 },
-  back: { cheesesteak: 4, hoagie: 3, pigeons: 3, balloon: 2, pretzel: 1, bell: 2, strut: 2, waterice: 1 },
+  front: { lid: 3, pothole: 3, mustard: 3, pretzel: 2, battery: 2, cheesesteak: 1, balloon: 1, waterice: 1, cones: 3, mystery: 1 },
+  middle: { pretzel: 3, balloon: 3, battery: 2, cheesesteak: 2, pothole: 1, mustard: 1, lid: 1, pigeons: 1, hoagie: 1, waterice: 2, bell: 2, cones: 1, grease: 2, mystery: 2 },
+  back: { cheesesteak: 4, hoagie: 3, pigeons: 3, balloon: 2, pretzel: 1, bell: 2, strut: 2, waterice: 1, grease: 1, tow: 2, mystery: 2 },
 };
 
 export const LINGO = {
@@ -209,6 +223,8 @@ export const JUMPER_LINES = {
 // What you say depends on what got you.
 export const WIPEOUT_BY = {
   pothole: ['Who put that pothole there?!', 'That pothole been there since the Bicentennial!', 'Streets Department, fix this jawn!'],
+  grease: ['Somebody greased me like a pole on parade day!', 'I can\'t steer, jawn!', 'Slippery like Broad Street after a big win!'],
+  tow: ['I was only double-parked for a minute!', 'Yo, put me down! I got a cheesesteak in here!', 'The tow guy got me AGAIN?!'],
   mustard: ['Mustard slick! I\'m slidin\' like a soft pretzel!', 'Who spilled the mustard?!', 'Yo, that\'s a whole jar of mustard!'],
   balloon: ['My drawls are soaked!', 'Wooder balloon to the face!', 'Who threw wooder at me?!'],
   battery: ['Batteries?! I\'m not Santa!', 'Ow! Double-A\'s!', 'Who\'s throwin\' batteries?!'],

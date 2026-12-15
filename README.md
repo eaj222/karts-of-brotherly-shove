@@ -27,6 +27,10 @@ Everything is drawn with simple shapes in code and every sound is synthesized, s
 - **Mummer Strut 🪶**: a sequined feather fan and string-band music. For 7.5 seconds you're faster and can't be hit, and anyone you bump spins out. Rare, and mostly shows up near the back.
 - **Cracked Bell 🔔**: a shockwave that spins out every kart within about 15 m.
 - **Water Ice 🍧**: a cup of cherry water ice lobbed at the kart ahead. It gives them brain freeze and slows them for a few seconds. You can drag it behind you like the other throwables.
+- **Construction Cones 🚧**: drops a wall of three cones across the lane behind you. Each one spins out whoever hits it.
+- **Greased Pole 🧈**: every kart within about 20 m loses its grip and can barely steer for 2 seconds.
+- **The Tow Truck 🛻**: back of the pack only. A tow truck hooks whoever is in first and drags them backward for a couple of seconds. A trash can lid blocks it.
+- **Mystery Jawn ❓**: could be any item. About one time in five it is a dud, like a lost parking ticket.
 
 ## Cheesesteak Cup (Grand Prix)
 

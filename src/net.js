@@ -267,7 +267,7 @@ export class Net {
     const k = race.karts.map((c) => [
       r2(c.x), r2(c.y), r2(c.z), r2(c.heading), r2(c.speed), r2(c.spinAngle), c.driftDir,
       c.trick ? c.trick.type : 0, c.trick ? r2(c.trick.t) : 0, c.place, c.lap,
-      c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0) | (c.strutT > 0 ? 8 : 0),
+      c.finished ? 1 : 0, r2(c.finishTime), (c.boostT > 0 ? 1 : 0) | (c.shieldT > 0 ? 2 : 0) | (c.mesh.visible ? 4 : 0) | (c.strutT > 0 ? 8 : 0) | (c.towT > 0 ? 16 : 0),
       c.item || 0, c.itemUses, c.rollT > 0 ? 1 : 0, c.tokens, c.slowT > 0 ? 1 : 0, c.held || 0,
       c.score || 0, c.bestTrick || 0,
     ]);
@@ -330,6 +330,8 @@ export class Net {
       c.courtT = flags & 4 ? 0 : 1;
       c.strutVis = !!(flags & 8);
       c.mesh.visible = !!(flags & 4);
+      if (flags & 16) race.hookTow(c);
+      else if (c.towMesh) { c.mesh.remove(c.towMesh); c.towMesh = null; }
     });
     // Items in flight, traps, pigeons and jump-outs
     const seen = new Set();

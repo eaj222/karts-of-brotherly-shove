@@ -7,7 +7,7 @@ import { Particles } from './particles.js';
 import { setupArena, arenaTick, arenaBank, arenaLand, arenaTricks, arenaAI, aimTarget, ARENA_LINES } from './arena.js';
 import { loadGhost, saveGhost, sampleGhost, GHOST_STEP } from './ghost.js';
 import { customVoice } from './audio.js';
-import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS } from './data.js';
+import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS, DUDS } from './data.js';
 
 // Items you can drag behind your kart as a shield.
 const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard', 'waterice']);
@@ -48,7 +48,7 @@ class Kart {
     this.s = 0; this.idx = -1; this.lat = 0; this.lap = 0; this.prevS = 0;
     this.item = null; this.itemUses = 0; this.rollT = 0;
     this.tokens = 0;
-    this.boostT = 0; this.spinT = 0; this.spinAngle = 0; this.slowT = 0; this.stallT = 0;
+    this.boostT = 0; this.spinT = 0; this.spinAngle = 0; this.slowT = 0; this.stallT = 0; this.greaseT = 0; this.towT = 0;
     this.shieldT = 0; this.invulnT = 0; this.offroadT = 0; this.courtT = 0;
     this.driftDir = 0; this.driftCharge = 0; this.driftHeld = false;
     this.lastSlopeV = 0; this.lastGoodS = 0;
@@ -466,6 +466,20 @@ export class Race {
     if (offroad && k.boostT <= 0) top *= 0.62;
 
     let { steer, gas, brake } = c;
+    if (k.greaseT > 0) {
+      // Greased Pole: the wheels barely grip.
+      k.greaseT -= dt;
+      steer = steer * 0.3 + Math.sin(this.time * 7 + k.index) * 0.35;
+      if (Math.random() < 0.3) this.particles.emit(k.x, k.y + 0.3, k.z, 1, { color: '#fff3a0', speed: 2, up: 1, life: 0.4 });
+    }
+    if (k.towT > 0) {
+      // Hooked by the tow truck: dragged backward, no say in it.
+      k.towT -= dt;
+      steer = 0; gas = false; brake = false;
+      k.speed = -11;
+      k.driftDir = 0;
+      if (k.towT <= 0) this.unhookTow(k);
+    }
     if (k.spinT > 0) {
       k.spinT -= dt;
       steer = 0; gas = false; brake = false;
@@ -1010,7 +1024,8 @@ export class Race {
     k.trick = null; k.tricksDone = []; k.trickTried = false;
     const p = this.track.point(k.respawnS, 0);
     k.x = p.x; k.z = p.z; k.heading = p.heading; k.y = 0; k.vy = 0;
-    k.speed = 0; k.spinT = 0;
+    k.speed = 0; k.spinT = 0; k.greaseT = 0;
+    if (k.towT > 0) { k.towT = 0; this.unhookTow(k); }
     k.s = this.track.nearest(k.x, k.z, -1).s;
     k.idx = -1;
     const nr = this.track.nearest(k.x, k.z, -1);
@@ -1121,7 +1136,9 @@ export class Race {
       case 'cheesesteak': case 'hoagie': case 'lid': case 'pigeons': case 'strut': return true;
       case 'pretzel': case 'balloon': case 'waterice': return gapAhead < 35 || Math.random() < 0.15;
       case 'bell': return this.karts.some((o) => o !== k && (o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 12 * 12) || Math.random() < 0.05;
-      case 'battery': case 'pothole': case 'mustard': return gapBehind < 25 || Math.random() < 0.15;
+      case 'tow': case 'mystery': return true;
+      case 'grease': return this.karts.some((o) => o !== k && (o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 16 * 16) || Math.random() < 0.05;
+      case 'battery': case 'pothole': case 'mustard': case 'cones': return gapBehind < 25 || Math.random() < 0.15;
       default: return true;
     }
   }
@@ -1278,6 +1295,43 @@ export class Race {
         if (k.isPlayer && tgt) this.hud.feed(`Water ice headed for ${tgt.name}!`);
         break;
       }
+      case 'cones':
+        this.dropCones(k);
+        break;
+      case 'grease': {
+        let n = 0;
+        for (const o of this.karts) {
+          if (o === k || Math.abs(o.y - k.y) > 3) continue;
+          if ((o.x - k.x) ** 2 + (o.z - k.z) ** 2 < 22 * 22 && this.hit(o, k, 'grease', 2.2, 'grease')) n++;
+        }
+        this.particles.emit(k.x, k.y + 1, k.z, 40, { color: '#ffe680', speed: 12, up: 3, life: 0.6, spread: 2 });
+        this.sound.splash();
+        if (k.isPlayer) this.popup(n ? `Greased ${n} kart${n > 1 ? 's' : ''}! Good luck steerin'!` : 'Greased the street!', '#ffe680', 'announcer');
+        break;
+      }
+      case 'tow': {
+        // Hooks whoever is winning (never yourself).
+        const lead = [...this.karts].filter((o) => o !== k && !o.finished && o.courtT <= 0).sort((a, b) => a.place - b.place)[0];
+        if (lead && this.hit(lead, k, 'tow', 2.4, 'tow')) {
+          this.radio(['Big Sal', `Tow truck's got ${lead.name}! That's what you get for double-parkin' in first place!`]);
+          if (k.isPlayer) this.popup(`Tow truck sent for ${lead.name}!`, '#ffb000', 'announcer');
+        } else if (k.isPlayer) this.popup('The tow truck is on lunch. Missed.', '#cccccc');
+        break;
+      }
+      case 'mystery': {
+        // Could be any jawn.
+        if (Math.random() < 0.2) {
+          if (k.isPlayer) { this.popup(pick(DUDS), '#cccccc', 'announcer'); this.sound.blip(200, 0.2, 'sawtooth', 0.1); }
+          break;
+        }
+        const pool = Object.keys(ITEMS).filter((t) => t !== 'mystery' && t !== 'snowball' && !(t === 'tow' && this.arena && this.karts.length < 3));
+        const got = pick(pool);
+        k.item = got;
+        k.itemUses = ITEMS[got].uses;
+        k.rollT = 0.5;
+        if (k.isPlayer) this.popup(`It's a ${ITEMS[got].name}!`, '#ffd23f', 'announcer');
+        return;
+      }
       case 'snowball': {
         const m = makeEntityMesh('p:snowball');
         this.scene.add(m);
@@ -1367,6 +1421,40 @@ export class Race {
     }
   }
 
+  // A short wall of cones across the road behind you.
+  dropCones(k) {
+    const back = 5;
+    for (const off of [-3, 0, 3]) {
+      let p;
+      if (this.arena) {
+        const bx = k.x - Math.sin(k.heading) * back;
+        const bz = k.z - Math.cos(k.heading) * back;
+        p = { x: bx + Math.cos(k.heading) * off, z: bz - Math.sin(k.heading) * off };
+      } else p = this.track.point(k.s - back, clamp(k.lat + off, -this.track.roadHalf + 0.8, this.track.roadHalf - 0.8));
+      const m = makeEntityMesh('t:cone');
+      m.position.set(p.x, this.track.ground(k.s - back, true, k.lat) + this.track.hill(k.s - back), p.z);
+      m.rotation.y = Math.random() * 6;
+      this.scene.add(m);
+      this.traps.push({ id: this.nextEnt++, type: 'cone', mesh: m, x: p.x, z: p.z, owner: k, life: 30, armed: 0.5 });
+    }
+    while (this.traps.length > 18) this.scene.remove(this.traps.shift().mesh);
+    if (k.isPlayer) this.popup('Cones down! Lane closed!', '#ff8a00');
+  }
+
+  hookTow(k) {
+    if (k.towMesh || !k.mesh) return;
+    const m = makeEntityMesh('towtruck');
+    m.position.set(0, 0, -2.4);
+    k.mesh.add(m);
+    k.towMesh = m;
+    this.sound.blip(160, 0.4, 'sawtooth', 0.12);
+  }
+
+  unhookTow(k) {
+    if (k.towMesh) { k.mesh.remove(k.towMesh); k.towMesh = null; }
+    k.speed = 0;
+  }
+
   hit(target, by, kind, dur, cause) {
     if (target.courtT > 0 || target.invulnT > 0 || target.finished || target.strutT > 0) return false;
     if (target.held && kind !== 'slow') {
@@ -1393,6 +1481,20 @@ export class Race {
       if (target.lid) { target.mesh.remove(target.lid); target.lid = null; }
       if (target.isPlayer) this.popup('Blocked by the trash lid!', '#cccccc', 'announcer');
       this.sound.blip(300, 0.1, 'square', 0.1);
+      return true;
+    }
+    if (kind === 'grease') {
+      target.greaseT = dur;
+      target.driftDir = 0;
+      if (target.isPlayer) { this.sound.hit(); this.popup(pick(WIPEOUT_BY.grease), '#ffe680'); }
+      return true;
+    }
+    if (kind === 'tow') {
+      target.towT = dur;
+      target.boostT = 0;
+      target.invulnT = dur + 0.6;
+      this.hookTow(target);
+      if (target.isPlayer) { this.sound.hit(); this.popup(pick(WIPEOUT_BY.tow), '#ff6060'); }
       return true;
     }
     if (kind === 'bounce') {
@@ -1541,6 +1643,9 @@ export class Race {
             k.hitCooldown = 0.8;
             if (tp.type === 'puddle') {
               if (tp.owner !== k) this.hit(k, tp.owner, 'spin', 0.7, 'balloon');
+            } else if (tp.type === 'cone') {
+              if (this.hit(k, tp.owner === k ? null : tp.owner, 'spin', 0.9, 'cone')) gone = true;
+              this.particles.emit(tp.x, k.y + 0.6, tp.z, 10, { color: '#ff7a00', speed: 6, up: 4, life: 0.5 });
             } else if (tp.type === 'pothole') {
               this.hit(k, tp.owner === k ? null : tp.owner, 'bounce', 0.6, 'pothole');
             } else {
@@ -1692,8 +1797,13 @@ export class Race {
     const tr = this.track;
     const base = Math.max(p.y, -2);
     const camH = Math.max(tr.hill(p.s), tr.hill(p.s - back * dir));
-    const want = new THREE.Vector3(p.x - fx * back * dir, base + camH + 3.6, p.z - fz * back * dir);
-    const look = new THREE.Vector3(p.x + fx * 5 * dir, base + tr.hill(p.s + 5 * dir) + 1.2, p.z + fz * 5 * dir);
+    // Being towed: swing out to the side so the truck doesn't block the view.
+    const tow = p.towT > 0 && !behind;
+    const sx = tow ? Math.cos(p.heading) * 9 : 0;
+    const sz = tow ? -Math.sin(p.heading) * 9 : 0;
+    const want = new THREE.Vector3(p.x - fx * back * dir * (tow ? 0.5 : 1) + sx, base + camH + (tow ? 5 : 3.6), p.z - fz * back * dir * (tow ? 0.5 : 1) + sz);
+    const lk = tow ? -2.2 : 5 * dir;
+    const look = new THREE.Vector3(p.x + fx * lk, base + tr.hill(p.s + lk) + 1.2, p.z + fz * lk);
     if (behind !== this.wasLookingBack) {
       // Swing straight round instead of sliding through the kart.
       this.wasLookingBack = behind;
@@ -1762,9 +1872,46 @@ export function makeEntityMesh(kind) {
       m.rotation.x = -Math.PI / 2;
       return m;
     }
+    case 't:cone': {
+      const g = new THREE.Group();
+      const c = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.1, 12), mat('#ff6a00'));
+      c.position.y = 0.6;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.18, 12), mat('#ffffff'));
+      band.position.y = 0.68;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.95), mat('#222222'));
+      base.position.y = 0.04;
+      g.add(c, band, base);
+      return g;
+    }
+    case 'towtruck': return buildTowTruck();
     case 'f': return buildPigeonFlock();
     default: return new THREE.Group();
   }
+}
+
+function buildTowTruck() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.3, 2.6), mat('#f2b705'));
+  body.position.set(0, 1.0, -1.6);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.1, 1.3), mat('#f2b705'));
+  cab.position.set(0, 2.0, -2.0);
+  const glass = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.6, 0.05), mat('#9fd6ff'));
+  glass.position.set(0, 2.1, -1.33);
+  const light = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.3), new THREE.MeshBasicMaterial({ color: '#ff8a00' }));
+  light.position.set(0, 2.65, -2.0);
+  const boom = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 2.2), mat('#333333'));
+  boom.position.set(0, 1.3, 0.2);
+  boom.rotation.x = -0.35;
+  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.07, 6, 12, Math.PI * 1.4), mat('#888888'));
+  hook.position.set(0, 1.05, 1.1);
+  g.add(body, cab, glass, light, boom, hook);
+  for (const [x, z] of [[-1.1, -0.7], [1.1, -0.7], [-1.1, -2.4], [1.1, -2.4]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.35, 12), mat('#1a1a1a'));
+    w.rotation.z = Math.PI / 2;
+    w.position.set(x, 0.45, z);
+    g.add(w);
+  }
+  return g;
 }
 
 export function animateFlock(m, time) {
