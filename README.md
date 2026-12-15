@@ -71,6 +71,16 @@ On the kart screen, set **Mode** to **Time Trial ⏱️**. It's just you on the 
 
 An underdog boxer from a corner gym who trains on the museum steps. Unlock him, and his **Ring Rider** kart (a boxing ring on wheels), by running the museum steps and finishing top 3 on Parkway Climb. His **Comeback** ability gives him extra top speed whenever he's in the back half of the pack. Until you unlock him, he still shows up as a rival.
 
+## Kart parts
+
+On the kart screen you mix a body, wheels, paint, a topper and a horn.
+
+- **Bodies:** Flattop Grill, Hoagie Roll, Water Ice Cart, Mini Bus, Rowhome Stoop (heavy, grippy), Racing Shell (turns sharp), Vintage Trolley (fast once it gets going), Pretzel Wagon (quick off the line), Colonial Coach (grips cobbles, ice and sand), plus Ring Rider (unlockable) and Parade Float (Coin Shop).
+- **Wheels:** Soft Pretzels, Manhole Covers, Bottle Caps, Sneaker Soles (a little grip), plus Gold Rims, Whitewalls, Vintage Hubcaps and Cobblestone Rollers (more grip) in the Coin Shop.
+- **Grip** helps on cobblestones, the creek ford, beach sand and the ice rink.
+- **Toppers** fold flat and pop open on big jumps, so you glide a little farther: Striped Awning, Pizza Box, and in the Coin Shop the Mummer Fan and Pigeon-Wing Parasail.
+- **Horns:** Beep beep, "Yo!", "Jawn!" or a bus air brake. Tap 📯 (or H) to honk. You also honk when you bump somebody.
+
 ## The Jawn (secret)
 
 A fuzzy green blob nobody can describe. Win the gold in all four cups on Whiz Wit to unlock it. Until then it never shows up, not even as a rival.

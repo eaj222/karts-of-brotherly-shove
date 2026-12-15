@@ -114,6 +114,8 @@ export class Sound {
     [392, 494, 587, 494].forEach((fq, i) => setTimeout(() => this.blip(fq, 0.11, 'sawtooth', 0.07), i * 120));
   }
   poof() { this.noise(0.25, 0.25, 1800); }
+  beep() { this.blip(440, 0.12, 'square', 0.1); setTimeout(() => this.blip(440, 0.16, 'square', 0.1), 170); }
+  airBrake() { this.noise(0.7, 0.35, 4200); this.blip(90, 0.3, 'sawtooth', 0.06); }
   horn() { this.blip(330, 0.25, 'sawtooth', 0.12); this.blip(415, 0.25, 'sawtooth', 0.08); }
 
   startEngine() {

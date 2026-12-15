@@ -51,7 +51,7 @@ export class Input {
           <button data-touch="right" class="tsteer">▶</button>
         </div>`;
     }
-    root.insertAdjacentHTML('beforeend', '<button data-touch="look" class="tlook" aria-label="Look behind">👀</button>');
+    root.insertAdjacentHTML('beforeend', '<button data-touch="look" class="tlook" aria-label="Look behind">👀</button><button data-touch="horn" class="thorn" aria-label="Horn">📯</button>');
     root.className = `layout-${layout}`;
     root.querySelectorAll('[data-touch]').forEach((el) => {
       const name = el.dataset.touch;
@@ -61,6 +61,7 @@ export class Input {
         if (el.dataset.held) return;
         el.dataset.held = '1';
         if (name === 'item' && !this.touch.item) this.itemPressed = true;
+        if (name === 'horn') this.hornPressed = true;
         this.counts[name] = (this.counts[name] || 0) + 1;
         this.touch[name] = true;
         el.classList.add('down');
@@ -153,7 +154,11 @@ export class Input {
     let itemDown = k.has('KeyE') || k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyF') || this.touch.item || !!this._padItem;
     if (item) itemDown = true;
     this.lookBack = k.has('KeyC') || k.has('KeyR') || this.touch.look || !!this._padLook;
-    return { steer, gas, brake, drift, item, itemDown };
+    const hKey = k.has('KeyH');
+    const horn = this.hornPressed || (hKey && !this._hKey);
+    this._hKey = hKey;
+    this.hornPressed = false;
+    return { steer, gas, brake, drift, item, itemDown, horn };
   }
 
   consumePause() {

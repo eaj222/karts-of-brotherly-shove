@@ -146,6 +146,7 @@ tr.friend td { background: #3fd0ff44; font-weight: 800; }
 @keyframes roll { 50% { transform: translateY(-6px) scale(0.85); } }
 #hud-tokens { margin-top: 6px; font-size: 18px; }
 #hud-held { margin-top: 2px; font-size: 14px; }
+.thorn { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(220px + env(safe-area-inset-right)); width: 52px; height: 42px; border-radius: 12px; font-size: 22px !important; }
 .tlook { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(160px + env(safe-area-inset-right)); width: 52px; height: 42px; border-radius: 12px; font-size: 22px !important; }
 #hud-coinbar { display: flex; gap: 2px; justify-content: center; margin-top: 3px; }
 #hud-coinbar i { width: 5px; height: 9px; border-radius: 2px; background: rgba(255, 255, 255, 0.25); border: 1px solid #0008; }

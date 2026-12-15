@@ -13,6 +13,29 @@ export const KART_BODIES = {
   icecart: { name: 'Water Ice Cart', blurb: 'A street pushcart with a striped umbrella', top: -0.5, accel: 1.5, turn: 0.05, mass: -0.2 },
   bus: { name: 'Mini Bus', blurb: 'A stubby city bus. Route sign reads JAWN', top: 0.3, accel: -0.5, turn: -0.15, mass: 0.6 },
   ring: { name: 'Ring Rider', blurb: 'A boxing ring on wheels, ropes and all', top: 0.3, accel: 0.8, turn: 0.03, mass: 0, unlock: 'kid' },
+  stoop: { name: 'Rowhome Stoop', blurb: 'Marble front steps with a porch light and awning. Heavy and grippy', top: -0.3, accel: -0.8, turn: -0.1, mass: 0.5, grip: 0.3 },
+  shell: { name: 'Racing Shell', blurb: 'A rowing shell with the oars out as side wings. Turns sharp', top: 0, accel: 0.4, turn: 0.14, mass: -0.2 },
+  trolley: { name: 'Vintage Trolley', blurb: 'A little green streetcar, pole sparking overhead. Fast once it gets going', top: 0.9, accel: -1.2, turn: -0.05, mass: 0.3 },
+  pwagon: { name: 'Pretzel Wagon', blurb: 'A vendor wagon stacked with pretzels. Quick off the line', top: -0.6, accel: 1.8, turn: 0, mass: -0.1 },
+  float: { name: 'Parade Float', blurb: 'Feathers, sequins and mirrors, Mummer style. Turns sharp', top: -0.2, accel: 0.3, turn: 0.12, mass: 0, shop: true },
+  coach: { name: 'Colonial Coach', blurb: 'A horseless carriage with a tricorn on the hood. Grips the cobbles, ice and sand', top: 0, accel: 0, turn: 0.02, mass: 0.2, grip: 0.5 },
+};
+
+// Toppers pop open on big jumps and let you glide a little farther.
+export const TOPPERS = {
+  none: { name: 'None' },
+  awning: { name: 'Striped Awning' },
+  pizza: { name: 'Pizza Box' },
+  fan: { name: 'Mummer Fan', shop: true },
+  parasail: { name: 'Pigeon-Wing Parasail', shop: true },
+};
+
+// Horns: tap the horn button (or H). You also honk when you bump someone.
+export const HORNS = {
+  beep: { name: 'Beep beep' },
+  yo: { name: '"Yo!"', say: 'Yo!' },
+  jawn: { name: '"Jawn!"', say: 'Jawn!' },
+  brake: { name: 'Bus air brake' },
 };
 
 export const WHEELS = {
@@ -20,6 +43,10 @@ export const WHEELS = {
   manhole: { name: 'Manhole Covers' },
   gold: { name: 'Gold Rims', shop: true },
   whitewall: { name: 'Whitewalls', shop: true },
+  bottlecap: { name: 'Bottle Caps' },
+  sneaker: { name: 'Sneaker Soles', grip: 0.15 },
+  hubcap: { name: 'Vintage Hubcaps', shop: true },
+  cobble: { name: 'Cobblestone Rollers', grip: 0.25, shop: true },
 };
 
 export const DRIVERS = [
@@ -60,31 +87,31 @@ export const DRIVERS = [
     lines: ["You're double-parked.", 'Ticket for you, hon.', 'Meter just ran out!'],
   },
   {
-    id: 'kiki', name: 'Kiki Fishtown', weight: 'light', kart: 'icecart', wheels: 'pretzel',
+    id: 'kiki', name: 'Kiki Fishtown', weight: 'light', kart: 'pwagon', wheels: 'pretzel',
     skin: '#c68642', shirt: '#1fa3a3', pants: '#2b2b2b', hat: 'beanie', hair: '#ff7ab8', paint: '#ff7ab8',
     bio: 'Fishtown muralist and barista. Paint on her overalls, coffee in the cupholder.',
     lines: ['That\'s a vibe, jawn.', 'You just got muraled!', 'Fresh paint, don\'t touch!'],
   },
   {
-    id: 'tricorn', name: 'Professor Tricorn', weight: 'medium', kart: 'grill', wheels: 'whitewall',
+    id: 'tricorn', name: 'Professor Tricorn', weight: 'medium', kart: 'coach', wheels: 'whitewall',
     skin: '#ffdbac', shirt: '#1b3a7a', pants: '#d8c9a0', hat: 'tricorn', hair: '#e8e8e8', paint: '#1b3a7a',
     bio: 'Old City tour guide who has not broken character since 1987.',
     lines: ['Huzzah, citizens!', 'Give me liberty or give me the lead!', 'Taxation without acceleration!'],
   },
   {
-    id: 'rowan', name: 'Rowan Rowe', weight: 'light', kart: 'hoagie', wheels: 'manhole',
+    id: 'rowan', name: 'Rowan Rowe', weight: 'light', kart: 'shell', wheels: 'manhole',
     skin: '#8d5524', shirt: '#2b8bff', pants: '#2b8bff', hat: 'cap', capColor: '#ffffff', hair: '#111111', paint: '#2b8bff',
     bio: 'Schuylkill rower who is up at 5 AM and shouts strokes at everyone.',
     lines: ['Power ten!', 'Catch, drive, finish!', 'Eyes in the boat, youse!'],
   },
   {
-    id: 'bree', name: 'Bree Down-the-Shore', weight: 'medium', kart: 'icecart', wheels: 'pretzel',
+    id: 'bree', name: 'Bree Down-the-Shore', weight: 'medium', kart: 'stoop', wheels: 'sneaker',
     skin: '#f1c27d', shirt: '#d42a2a', pants: '#d42a2a', hat: 'visor', hair: '#f2d27a', paint: '#ffcc22',
     bio: 'Lifeguard who counts the days until summer weekends at the shore.',
     lines: ['Wooder\'s warm!', 'No running on the boardwalk!', 'Everything\'s better down the shore!'],
   },
   {
-    id: 'wisp', name: 'Warden Wisp', weight: 'heavy', kart: 'bus', wheels: 'manhole', special: 'ghost',
+    id: 'wisp', name: 'Warden Wisp', weight: 'heavy', kart: 'trolley', wheels: 'manhole', special: 'ghost',
     skin: '#eef3ff', shirt: '#eef3ff', pants: '#eef3ff', hat: 'none', hair: '#eef3ff', paint: '#5d6470',
     bio: 'A friendly ghost from the old prison on Fairmount Avenue. He just wants to get out.',
     lines: ['Boooo-ahd Street!', 'I just wanna get ouuut!', 'Rattle rattle, youse!'],
@@ -341,6 +368,11 @@ export const SHOP = [
   { id: 'hat-santa', type: 'hat', name: 'Santa Hat', value: 'santa', price: 100 },
   { id: 'wheels-gold', type: 'wheels', name: 'Gold Rims', value: 'gold', price: 80 },
   { id: 'wheels-whitewall', type: 'wheels', name: 'Whitewalls', value: 'whitewall', price: 50 },
+  { id: 'wheels-hubcap', type: 'wheels', name: 'Vintage Hubcaps', value: 'hubcap', price: 40 },
+  { id: 'wheels-cobble', type: 'wheels', name: 'Cobblestone Rollers (extra grip)', value: 'cobble', price: 70 },
+  { id: 'kart-float', type: 'kart', name: 'Parade Float kart', value: 'float', price: 120 },
+  { id: 'topper-fan', type: 'topper', name: 'Mummer Fan topper', value: 'fan', price: 60 },
+  { id: 'topper-parasail', type: 'topper', name: 'Pigeon-Wing Parasail topper', value: 'parasail', price: 80 },
   { id: 'line-ard', type: 'line', name: '"Ard, let\'s go!"', value: "Ard, let's go!", price: 20 },
   { id: 'line-myjawn', type: 'line', name: '"That\'s my jawn!"', value: "That's my jawn!", price: 20 },
   { id: 'line-hoagie', type: 'line', name: '"Hoagies, not subs!"', value: 'Hoagies, not subs!', price: 20 },

@@ -395,6 +395,49 @@ export function buildDriver(d) {
 
 // ---------- Karts ----------
 function wheel(type) {
+  if (type === 'bottlecap') {
+    const g = new THREE.Group();
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.22, 21), kmat('#c9ced6', { metalness: 0.7, roughness: 0.3 }));
+    cap.rotation.z = Math.PI / 2;
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.23, 18), kmat('#d42a2a'));
+    face.rotation.z = Math.PI / 2;
+    g.add(cap, face);
+    return g;
+  }
+  if (type === 'sneaker') {
+    const g = new THREE.Group();
+    const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 20), kmat('#f4f4f4'));
+    sole.rotation.z = Math.PI / 2;
+    const tread = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 6, 20), kmat('#ff3fa4'));
+    tread.rotation.y = Math.PI / 2;
+    g.add(sole, tread);
+    return g;
+  }
+  if (type === 'hubcap') {
+    const g = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.26, 24), kmat('#3a3a3a'));
+    tire.rotation.z = Math.PI / 2;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), kmat('#e8eef5', { metalness: 0.9, roughness: 0.15 }));
+    dome.scale.y = 0.4;
+    dome.rotation.z = -Math.PI / 2;
+    dome.position.x = 0.13;
+    const dome2 = dome.clone();
+    dome2.rotation.z = Math.PI / 2;
+    dome2.position.x = -0.13;
+    g.add(tire, dome, dome2);
+    return g;
+  }
+  if (type === 'cobble') {
+    const g = new THREE.Group();
+    const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.3, 9), kmat('#8a7f72', { roughness: 0.95 }));
+    roll.rotation.z = Math.PI / 2;
+    g.add(roll);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2;
+      g.add(rbox(0.32, 0.06, 0.06, '#5f574d', 0, Math.sin(a) * 0.35, Math.cos(a) * 0.35));
+    }
+    return g;
+  }
   if (type === 'pretzel') {
     const w = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.13, 12, 24), kmat('#a8642a'));
     w.rotation.y = Math.PI / 2;
@@ -434,6 +477,56 @@ function stripedTexture(a, b, n = 8) {
       g.fillRect((i * w) / n, 0, w / n + 1, h);
     }
   });
+}
+
+// ---------- Toppers: fold flat on the kart, pop open on big jumps ----------
+function buildTopper(type, paint) {
+  const g = new THREE.Group();
+  if (type === 'awning') {
+    const cloth = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.2, 1.6),
+      new THREE.MeshStandardMaterial({ envMap: kartEnv, envMapIntensity: 0.6, roughness: 0.6, map: stripedTexture(paint, '#ffffff', 10), side: THREE.DoubleSide }),
+    );
+    cloth.rotation.x = -Math.PI / 2 + 0.15;
+    g.add(cloth);
+    for (const sd of [-1, 1]) g.add(rbox(0.04, 0.04, 1.6, '#c0c0c0', sd * 1.1, 0, 0));
+  } else if (type === 'pizza') {
+    g.add(rbox(1.8, 0.08, 1.8, '#d9b98a', 0, 0, 0));
+    const lid = rbox(1.8, 0.05, 1.8, '#e8cfa3', 0, 0.05, 0);
+    g.add(lid);
+    const pie = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.04, 20), kmat('#f2b53a'));
+    pie.position.y = 0.07;
+    g.add(pie);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const pep = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.03, 10), kmat('#b8322a'));
+      pep.position.set(Math.sin(a) * 0.45, 0.1, Math.cos(a) * 0.45);
+      g.add(pep);
+    }
+  } else if (type === 'fan') {
+    const cols = ['#ffd23f', '#ff3fa4', '#3fd0ff', '#7a2bd1', '#1e8a4c', '#ff8a1a', '#ffffff'];
+    cols.forEach((c, i) => {
+      const f = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.5, 5), kmat(c));
+      const a = -1.3 + (i / 6) * 2.6;
+      f.position.set(Math.sin(a) * 0.7, Math.cos(a) * 0.7, 0);
+      f.rotation.z = -a;
+      g.add(f);
+    });
+    g.rotation.x = -1.1;
+  } else if (type === 'parasail') {
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.3), kmat(paint, { side: THREE.DoubleSide }));
+    canopy.scale.set(1.2, 0.6, 0.8);
+    canopy.position.y = -0.2;
+    g.add(canopy);
+    for (const sd of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), kmat('#9aa0aa'));
+      wing.scale.set(1.6, 0.15, 0.6);
+      wing.position.set(sd * 1.5, 0, 0);
+      wing.rotation.z = sd * -0.25;
+      g.add(wing);
+    }
+  }
+  return g;
 }
 
 export function buildKart(spec) {
@@ -516,6 +609,128 @@ export function buildKart(spec) {
       seatZ = -0.45;
       break;
     }
+    case 'stoop': {
+      // A rowhome front: brick base, marble steps, porch light and awning.
+      body.add(rbox(1.6, 0.5, 2.5, '#9c3b2a', 0, 0.5, 0));
+      body.add(rbox(1.62, 0.1, 2.52, paint, 0, 0.78, 0));
+      for (let i = 0; i < 3; i++) body.add(rbox(1.2, 0.16, 0.3, '#f2f0ea', 0, 0.85 + i * 0.16, 1.05 - i * 0.3));
+      const door = rbox(0.9, 1.1, 0.12, '#9c3b2a', 0, 1.15, -1.15);
+      body.add(door);
+      body.add(rbox(0.5, 0.75, 0.04, paint, 0, 1.12, -1.08));
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), kmat('#ffe9a8', { emissive: '#ffcf5a', emissiveIntensity: 0.8 }));
+      light.position.set(0.38, 1.55, -1.02);
+      body.add(light);
+      const awn = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.1, 0.55),
+        new THREE.MeshStandardMaterial({ envMap: kartEnv, envMapIntensity: 0.6, roughness: 0.6, map: stripedTexture(paint, '#ffffff', 8), side: THREE.DoubleSide }),
+      );
+      awn.position.set(0, 1.78, -0.9);
+      awn.rotation.x = -1.0;
+      body.add(awn);
+      seatY = 0.82;
+      seatZ = -0.4;
+      break;
+    }
+    case 'shell': {
+      // A long, skinny rowing shell with oars out as wings.
+      const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.45, 2.6, 8, 16), kmat('#f4f4f4'));
+      hull.rotation.x = Math.PI / 2;
+      hull.scale.set(1.2, 1, 0.55);
+      hull.position.y = 0.55;
+      body.add(hull);
+      body.add(rbox(0.9, 0.06, 3.0, paint, 0, 0.78, 0));
+      for (const sd of [-1, 1]) {
+        const rig = rbox(0.8, 0.04, 0.05, '#c0c0c0', sd * 0.75, 0.85, -0.1);
+        body.add(rig);
+        const oar = rbox(1.4, 0.05, 0.06, '#2a2a2a', sd * 1.3, 0.75, -0.1);
+        oar.rotation.z = sd * 0.25;
+        body.add(oar);
+        const blade = rbox(0.35, 0.04, 0.18, paint, sd * 1.95, 0.58, -0.1);
+        body.add(blade);
+      }
+      seatY = 0.72;
+      break;
+    }
+    case 'trolley': {
+      // A little green streetcar with a trolley pole.
+      body.add(rbox(1.55, 1.0, 2.7, '#2e6b3c', 0, 0.85, 0));
+      body.add(rbox(1.57, 0.14, 2.72, '#f2e0a0', 0, 1.0, 0));
+      body.add(rbox(1.57, 0.32, 1.7, '#24333f', 0, 1.15, 0.25));
+      body.add(rbox(1.65, 0.1, 2.8, '#7a1f1f', 0, 1.4, 0));
+      body.add(rbox(1.0, 0.18, 0.06, '#111111', 0, 0.62, 1.37));
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 6), kmat('#333333'));
+      pole.position.set(0, 2.0, -0.6);
+      pole.rotation.x = -0.6;
+      body.add(pole);
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), kmat('#bfe8ff', { emissive: '#bfe8ff', emissiveIntensity: 1.2 }));
+      spark.position.set(0, 2.62, -1.05);
+      body.add(spark);
+      seatY = 0.95;
+      seatZ = -0.45;
+      break;
+    }
+    case 'pwagon': {
+      // A wooden vendor wagon stacked with soft pretzels.
+      body.add(rbox(1.5, 0.55, 2.3, '#8b5a2b', 0, 0.55, 0));
+      body.add(rbox(1.52, 0.12, 2.32, paint, 0, 0.82, 0));
+      body.add(rbox(1.3, 0.04, 0.9, '#5a3a1a', 0, 0.9, 0.65));
+      for (let i = 0; i < 6; i++) {
+        const pz = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.07, 8, 14), kmat('#a8642a'));
+        pz.rotation.x = Math.PI / 2;
+        pz.position.set(-0.4 + (i % 3) * 0.4, 0.98 + Math.floor(i / 3) * 0.12, 0.5 + (i % 2) * 0.25);
+        body.add(pz);
+      }
+      const handle = rbox(0.06, 0.06, 0.9, '#5a3a1a', 0, 0.9, 1.5);
+      handle.rotation.x = 0.4;
+      body.add(handle);
+      seatY = 0.72;
+      seatZ = -0.4;
+      break;
+    }
+    case 'float': {
+      // A Mummer parade float: sequins, mirrors and a crest of feathers.
+      body.add(rbox(1.7, 0.5, 2.6, paint, 0, 0.5, 0));
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.35, 20, 1, true), kmat('#ffd700', { metalness: 0.8, roughness: 0.2, side: THREE.DoubleSide }));
+      skirt.scale.set(0.72, 1, 1.07);
+      skirt.position.y = 0.38;
+      body.add(skirt);
+      for (let i = 0; i < 10; i++) {
+        const m = rbox(0.12, 0.12, 0.02, '#e8f6ff', 0, 0, 0);
+        const a = (i / 10) * Math.PI * 2;
+        m.position.set(Math.sin(a) * 0.86, 0.6, Math.cos(a) * 1.3);
+        m.rotation.y = a;
+        m.material = kmat('#e8f6ff', { metalness: 1, roughness: 0.05 });
+        body.add(m);
+      }
+      const cols = ['#ff3fa4', '#ffd23f', '#3fd0ff', '#7a2bd1', '#1e8a4c'];
+      cols.forEach((c, i) => {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.1, 1.1, 5), kmat(c));
+        const a = (i - 2) * 0.35;
+        f.position.set(Math.sin(a) * 0.5, 1.3, 1.0);
+        f.rotation.z = -a;
+        body.add(f);
+      });
+      seatY = 0.75;
+      break;
+    }
+    case 'coach': {
+      // A colonial carriage with a tricorn on the hood.
+      body.add(rbox(1.5, 0.4, 2.5, '#1a1a1a', 0, 0.5, 0));
+      body.add(rbox(1.45, 0.85, 1.3, paint, 0, 1.05, -0.5));
+      body.add(rbox(1.47, 0.35, 0.9, '#24333f', 0, 1.2, -0.5));
+      body.add(rbox(1.52, 0.08, 1.35, '#ffd700', 0, 1.5, -0.5));
+      const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.2, 8), kmat('#ffe9a8', { emissive: '#ffcf5a', emissiveIntensity: 0.7 }));
+      for (const sd of [-1, 1]) { const l = lamp.clone(); l.position.set(sd * 0.8, 1.0, 0.25); body.add(l); }
+      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.1, 3), kmat('#1b1b1b'));
+      hat.position.set(0, 0.76, 0.85);
+      body.add(hat);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.18, 10), kmat('#1b1b1b'));
+      crown.position.set(0, 0.88, 0.85);
+      body.add(crown);
+      seatY = 0.75;
+      seatZ = 0.1;
+      break;
+    }
     default: {
       // Flattop grill
       const base = rbox(1.6, 0.4, 2.5, paint, 0, 0.45, 0);
@@ -559,6 +774,18 @@ export function buildKart(spec) {
   driver.position.set(0, seatY, seatZ);
   body.add(driver);
 
+  // Topper: folded flat behind the driver until a big jump.
+  let topper = null;
+  if (spec.topper && spec.topper !== 'none') {
+    topper = new THREE.Group();
+    topper.add(buildTopper(spec.topper, paint));
+    topper.position.set(0, seatY + 1.25, seatZ - 0.45);
+    topper.scale.setScalar(0.3);
+    topper.userData.openY = seatY + 2.0;
+    topper.userData.foldY = seatY + 1.25;
+    body.add(topper);
+  }
+
   // Blob shadow
   const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.3, 16), new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.3, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2;
@@ -566,7 +793,7 @@ export function buildKart(spec) {
   g.add(shadow);
 
   g.traverse((o) => { if (o.isMesh && o !== shadow) o.castShadow = true; });
-  g.userData = { body, wheels, driver, shadow, seatY };
+  g.userData = { body, wheels, driver, shadow, seatY, topper };
   return g;
 }
 

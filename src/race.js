@@ -7,7 +7,7 @@ import { Particles } from './particles.js';
 import { setupArena, arenaTick, arenaBank, arenaLand, arenaTricks, arenaAI, aimTarget, ARENA_LINES } from './arena.js';
 import { loadGhost, saveGhost, sampleGhost, GHOST_STEP } from './ghost.js';
 import { customVoice } from './audio.js';
-import { WEIGHT_CLASSES, KART_BODIES, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS, DUDS } from './data.js';
+import { WEIGHT_CLASSES, KART_BODIES, WHEELS, HORNS, ITEMS, ITEM_ODDS, LINGO, RADIO, LAPS, DIFFICULTIES, WIPEOUT_BY, TRICKS, TRICK_CHEERS, SANTA, STEPS, DUDS } from './data.js';
 
 // Items you can drag behind your kart as a shield.
 const DRAGGABLE = new Set(['pretzel', 'balloon', 'battery', 'pothole', 'mustard', 'waterice']);
@@ -42,6 +42,8 @@ class Kart {
     this.accel = wc.accel + kb.accel;
     this.turn = wc.turn + kb.turn;
     this.mass = wc.mass + kb.mass;
+    // Grip: helps on cobbles, sand and ice (some bodies and wheels have it).
+    this.grip = Math.min(0.7, (kb.grip || 0) + ((WHEELS[spec.wheels] || {}).grip || 0));
     this.mesh = buildKart(spec);
     this.x = 0; this.z = 0; this.y = 0; this.vy = 0;
     this.heading = 0; this.speed = 0;
@@ -243,6 +245,17 @@ export class Race {
     this.hud.feed(`${name}: “${line}”`);
   }
 
+  // The horn: your kart's own sound. Yo! and Jawn! are spoken when voices are on.
+  honk(k, wait = 0.4) {
+    if (this.time - (k.hornT ?? -99) < wait) return;
+    k.hornT = this.time;
+    const h = HORNS[k.spec.horn] || HORNS.beep;
+    if (h.say && this.voice && this.voice.enabled) this.voice.say(h.say, k.spec.driver.id, 3);
+    else if (k.spec.horn === 'brake') this.sound.airBrake();
+    else if (h.say) { this.sound.blip(392, 0.12, 'square', 0.1); this.sound.blip(523, 0.18, 'square', 0.1); }
+    else this.sound.beep();
+  }
+
   // Send a moment to the other phone (no-op when racing solo).
   event(e) {
     if (this.role === 'host') this.net.send({ t: 'fx', ...e });
@@ -296,6 +309,7 @@ export class Race {
       let ctrl;
       if (this.state === 'countdown') ctrl = { steer: 0, gas: false, brake: false, drift: false, item: false };
       else if (k.isPlayer && !k.finished && !this.autopilot) ctrl = this.assist(k, playerInput);
+      if (k.isPlayer && playerInput.horn) this.honk(k);
       else ctrl = this.aiControl(k, dt);
       this.updateKart(k, ctrl, dt);
     }
@@ -465,11 +479,11 @@ export class Race {
     if (tr.onSteps(k.s) && k.boostT <= 0) top *= 0.82;
     // Cobblestones rattle you and slow you a touch; the creek ford slows you more.
     if (tr.roughZones.length && tr.roughAt(k.s) && k.boostT <= 0) {
-      top *= 0.93;
+      top *= Math.min(1, 0.93 + k.grip * 0.1);
       if (k.isPlayer && k.speed > 10) this.shakeT = 0.1;
     }
     if (tr.fords.length && tr.fordAt(k.s) && k.y < 0.3) {
-      if (k.boostT <= 0) top *= 0.8;
+      if (k.boostT <= 0) top *= Math.min(0.97, 0.8 + k.grip * 0.25);
       if (Math.abs(k.speed) > 6 && Math.random() < 0.7) this.particles.emit(k.x, 0.4 + tr.hill(k.s), k.z, 3, { color: tr.fordSand ? '#e8d6a0' : '#bfe8ff', speed: 5, up: tr.fordSand ? 2 : 4, life: 0.5, spread: 1, abs: true });
       if (k.isPlayer && !k.inFord) {
         if (tr.fordSand) this.popup('Sand on the boards!', '#e8d6a0');
@@ -489,7 +503,7 @@ export class Race {
     }
     if (tr.iceZones.length && tr.iceAt(k.s) && k.y < 0.3) {
       // The ice rink: hardly any grip.
-      steer = steer * 0.4 + Math.sin(this.time * 3 + k.index) * 0.15;
+      steer = steer * (0.4 + k.grip * 0.8) + Math.sin(this.time * 3 + k.index) * 0.15 * (1 - k.grip);
       if (k.isPlayer && !k.onIce) { k.onIce = true; this.popup('Ice rink! Easy on the wheel!', '#bfe8ff'); }
     } else k.onIce = false;
     if (tr.windZones.length && tr.windAt(k.s) && this.state === 'racing') {
@@ -617,7 +631,9 @@ export class Race {
       k.vy -= 28 * dt;
       k.y += k.vy * dt;
     } else if (k.vy > 0 || k.y > g + 0.05) {
-      k.vy -= 28 * dt;
+      // An open topper catches the air on the way down: a little glide.
+      const gliding = k.vy < 0 && k.spec.topper && k.spec.topper !== 'none' && k.y - g > 1.0;
+      k.vy -= (gliding ? 21 : 28) * dt;
       k.y += k.vy * dt;
       if (k.y <= g && g > -10) {
         if (k.vy < -6 && k.isPlayer) this.particles.emit(k.x, k.y + 0.2, k.z, 10, { color: '#bbbbbb', speed: 5, up: 1.5, life: 0.4 });
@@ -766,6 +782,8 @@ export class Race {
           if ((a.isPlayer || b.isPlayer) && a.hitCooldown <= 0) {
             this.sound.blip(160, 0.08, 'triangle', 0.15);
             a.hitCooldown = 0.3;
+            // Bump somebody and you lean on the horn.
+            if (this.state === 'racing') this.honk(a.isPlayer ? a : b, 6);
           }
         }
       }
@@ -1788,6 +1806,13 @@ export class Race {
       body.rotation.z = k.driftDir ? k.driftDir * 0.08 : 0;
       body.rotation.x = k.vy > 0.5 ? -0.12 : k.vy < -2 ? 0.1 : 0;
       m.userData.wheels.forEach((w) => { w.rotation.x += k.speed * 0.016; });
+      const tp = m.userData.topper;
+      if (tp) {
+        const open = k.y - tr.ground(k.s, false, k.lat) > 1.0 && k.courtT <= 0;
+        const sc = tp.scale.x + ((open ? 1 : 0.3) - tp.scale.x) * (open ? 0.15 : 0.08);
+        tp.scale.setScalar(sc);
+        tp.position.y = tp.userData.foldY + (tp.userData.openY - tp.userData.foldY) * ((sc - 0.3) / 0.7);
+      }
       m.userData.shadow.position.y = Math.max(0.03, tr.ground(k.s, false, k.lat) - k.y + 0.03);
       m.userData.shadow.visible = !tr.pretty && tr.ground(k.s) > -1 && !(tr.bank && Math.abs(k.lat) > tr.roadHalf);
       if (k.invulnT > 0 && k.courtT <= 0) m.visible = Math.floor(this.time * 14) % 2 === 0;

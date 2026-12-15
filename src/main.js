@@ -76,6 +76,8 @@ let previewKart = null;
 function setPreview(spec) {
   if (previewKart) garage.remove(previewKart);
   previewKart = buildKart(spec);
+  const tp = previewKart.userData.topper;
+  if (tp) { tp.scale.setScalar(1); tp.position.y = tp.userData.openY; }
   previewKart.scale.setScalar(1.4);
   garage.add(previewKart);
 }
@@ -128,14 +130,17 @@ function pickOpponents(playerSpec) {
   const others = DRIVERS.filter((d) => d.id !== playerSpec.driver.id && (d.id !== 'jawn' || jawnOn));
   const rival = others.filter((d) => d.id === 'marge');
   const rest = others.filter((d) => d.id !== 'marge').sort(() => Math.random() - 0.5);
-  const field = [...rival, ...rest].slice(0, 7).map((d) => ({ driver: d, kart: d.kart, wheels: d.wheels, paint: d.paint }));
+  const tops = ['none', 'none', 'awning', 'pizza'];
+  const horns = ['beep', 'yo', 'jawn', 'brake'];
+  const extras = () => ({ topper: tops[Math.floor(Math.random() * tops.length)], horn: horns[Math.floor(Math.random() * horns.length)] });
+  const field = [...rival, ...rest].slice(0, 7).map((d) => ({ driver: d, kart: d.kart, wheels: d.wheels, paint: d.paint, ...extras() }));
   let n = 0;
   while (field.length < 7) {
     const humans = DRIVERS.filter((d) => !d.special);
     const base = humans[Math.floor(Math.random() * humans.length)];
     const paint = CUSTOM_OPTIONS.paint[Math.floor(Math.random() * CUSTOM_OPTIONS.paint.length)];
     const driver = { ...base, id: `cousin-${n}`, name: COUSINS[n % COUSINS.length], shirt: paint };
-    field.push({ driver, kart: base.kart, wheels: base.wheels, paint });
+    field.push({ driver, kart: base.kart, wheels: base.wheels, paint, ...extras() });
     n++;
   }
   return field.slice(0, 7);

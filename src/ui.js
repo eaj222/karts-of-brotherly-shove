@@ -1,5 +1,5 @@
 // Menus, racer creator and the in-race HUD (all plain HTML over the 3D canvas).
-import { DRIVERS, KART_BODIES, WHEELS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS, UNLOCKS } from './data.js';
+import { DRIVERS, KART_BODIES, WHEELS, TOPPERS, HORNS, DIFFICULTIES, ITEMS, CUSTOM_OPTIONS, WEIGHT_CLASSES, LAPS, SHOP, PLACE_BONUS, UNLOCKS } from './data.js';
 import { COURSES, COURSE_ORDER, ARENA } from './courses.js';
 import { cleanText, exportCode, importCode, writeSave } from './save.js';
 import { ordinal } from './race.js';
@@ -260,7 +260,7 @@ export class Menus {
     $('#shop-balance').textContent = `🪙 ${this.save.coins || 0}`;
     const list = $('#shop-list');
     list.innerHTML = '';
-    const groups = [['paint', 'Paint jobs'], ['hat', 'Hats'], ['wheels', 'Wheels'], ['line', 'Catchphrases']];
+    const groups = [['kart', 'Karts'], ['topper', 'Toppers (open on big jumps)'], ['paint', 'Paint jobs'], ['hat', 'Hats'], ['wheels', 'Wheels'], ['line', 'Catchphrases']];
     for (const [type, title] of groups) {
       const h = document.createElement('h3');
       h.textContent = title;
@@ -334,7 +334,11 @@ export class Menus {
   }
 
   kartBodies() {
-    return Object.entries(KART_BODIES).filter(([, k]) => this.isUnlocked(k.unlock));
+    return Object.entries(KART_BODIES).filter(([id, k]) => this.isUnlocked(k.unlock) && (!k.shop || this.owned('kart').includes(id)));
+  }
+
+  toppersList() {
+    return Object.entries(TOPPERS).filter(([id, t]) => !t.shop || this.owned('topper').includes(id));
   }
 
   driver() {
@@ -343,7 +347,7 @@ export class Menus {
 
   spec() {
     const d = this.driver();
-    return { driver: d, kart: this.choice.kart, wheels: this.choice.wheels, paint: this.choice.paint, plate: d.plate || '' };
+    return { driver: d, kart: this.choice.kart, wheels: this.choice.wheels, paint: this.choice.paint, plate: d.plate || '', topper: this.save.settings.topper || 'none', horn: this.save.settings.horn || 'beep' };
   }
 
   preview() {
@@ -395,6 +399,24 @@ export class Menus {
       wg.appendChild(this.card(w.name, '', id === this.choice.wheels, () => { this.choice.wheels = id; this.renderKart(); this.preview(); }));
     }
     this.swatches($('#paint-grid'), this.paints(), this.choice.paint, (c) => { this.choice.paint = c; this.renderKart(); this.preview(); });
+    const st = this.save.settings;
+    const tg = $('#topper-grid');
+    tg.innerHTML = '';
+    for (const [id, t] of this.toppersList()) {
+      tg.appendChild(this.card(t.name, '', (st.topper || 'none') === id, () => { st.topper = id; this.persist(); this.renderKart(); this.preview(); }));
+    }
+    const hg = $('#horn-grid');
+    hg.innerHTML = '';
+    for (const [id, h] of Object.entries(HORNS)) {
+      hg.appendChild(this.card(h.name, '', (st.horn || 'beep') === id, () => {
+        st.horn = id;
+        this.persist();
+        this.renderKart();
+        if (h.say && this.voice.enabled) this.voice.say(h.say, this.choice.driverId, 3);
+        else if (id === 'brake') this.sound.airBrake();
+        else this.sound.beep();
+      }));
+    }
     const mg = $('#mode-grid');
     mg.innerHTML = '';
     for (const [id, name, sub] of [
