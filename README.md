@@ -120,7 +120,7 @@ Playing with a friend uses the arena the host picked.
 
 - **Launch ramps:** the orange strips at the top of the wall fire you high into the air. In Battle they aim you at a rival on the floor. Land on them for a **stomp** (+5).
 - **Battle (2:30):** item hits are +3, stomps are +5, and each clean trick is +1. Most points wins.
-- **Big Air (2:00):** no items. Tap DRIFT in the air for flips and rolls. Score = trick points x number of different tricks + air time, with a bonus for landing on a ramp. Land clean or you score nothing.
+- **Big Air (2:00):** no items. Tap DRIFT (or shake the phone) in the air for flips and rolls. Score = trick points x number of different tricks + air time, with a bonus for landing on a ramp. Land clean or you score nothing.
 - **With a friend:** on Play a friend, the host picks Race, Battle or Big Air, then 1 vs 1 (just you two) or Free-for-all (plus 6 computer drivers). The host's phone keeps score.
 
 ## Controls

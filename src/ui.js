@@ -648,6 +648,16 @@ export class Menus {
     const s = this.save.settings;
     $('#s-autogas').addEventListener('change', (e) => { s.autoGas = e.target.checked; this.persist(); this.applySettings(); });
     $('#s-assist').addEventListener('change', (e) => { s.steerAssist = e.target.checked; this.persist(); });
+    $('#s-shake').addEventListener('change', async (e) => {
+      let on = e.target.checked;
+      if (on && window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try { on = (await DeviceMotionEvent.requestPermission()) === 'granted'; } catch { on = false; }
+        e.target.checked = on;
+      }
+      s.shake = on;
+      this.persist();
+      this.applySettings();
+    });
     $('#s-tilt').addEventListener('change', async (e) => {
       let on = e.target.checked;
       // iPhones ask permission for motion first.
@@ -690,6 +700,7 @@ export class Menus {
     $('#s-autogas').checked = !!s.autoGas;
     $('#s-assist').checked = !!s.steerAssist;
     $('#s-tilt').checked = !!s.tilt;
+    $('#s-shake').checked = s.shake !== false;
     $('#s-sound').checked = s.sound !== false;
     $('#s-voices').checked = s.voices !== false;
     const gg = $('#s-graphics');
@@ -718,6 +729,7 @@ export class Menus {
   applySettings() {
     document.body.classList.toggle('autogas', !!this.save.settings.autoGas);
     if (this.onTilt) this.onTilt(!!this.save.settings.tilt);
+    if (this.onShake) this.onShake(this.save.settings.shake !== false);
   }
 
   start() {

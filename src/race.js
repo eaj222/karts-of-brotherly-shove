@@ -567,11 +567,11 @@ export class Race {
         k.driftCharge = 0;
       }
     }
-    // Air tricks: tap DRIFT while flying off a jump.
+    // Air tricks: tap DRIFT (or shake the phone) while flying off a jump.
     const air = k.y - tr.ground(k.s, false, k.lat);
     if (!grounded && air > 0.7 && !k.trick && k.spinT <= 0 && k.courtT <= 0) {
       const human = k.isPlayer && !this.autopilot;
-      if (human && c.drift && !k.driftHeld) this.startTrick(k, steer, brake);
+      if (human && ((c.drift && !k.driftHeld) || c.shake)) this.startTrick(k, steer, brake);
       else if (!human && !k.trickTried && air > 1.2 && k.vy > 0) {
         k.trickTried = true;
         if (Math.random() < 0.55) this.startTrick(k, (Math.random() - 0.5) * 2, Math.random() < 0.25);

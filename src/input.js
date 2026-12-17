@@ -141,6 +141,27 @@ export class Input {
     }
   }
 
+  // Shake for tricks: a quick shake of the phone in the air does a trick.
+  setShake(on) {
+    this.shakeOn = on;
+    if (on && !this._shakeBound) {
+      this._shakeBound = true;
+      this.shakeAt = -1e9;
+      addEventListener('devicemotion', (e) => {
+        if (!this.shakeOn) return;
+        const a = e.acceleration;
+        let mag;
+        if (a && a.x != null) mag = Math.hypot(a.x, a.y, a.z);
+        else {
+          const g = e.accelerationIncludingGravity;
+          if (!g || g.x == null) return;
+          mag = Math.abs(Math.hypot(g.x, g.y, g.z) - 9.8);
+        }
+        if (mag > 13 && performance.now() - this.shakeAt > 600) this.shakeAt = performance.now();
+      });
+    }
+  }
+
   read(autoGas) {
     const k = this.keys;
     let steer = 0;
@@ -179,7 +200,8 @@ export class Input {
     const horn = this.hornPressed || (hKey && !this._hKey);
     this._hKey = hKey;
     this.hornPressed = false;
-    return { steer, gas, brake, drift, item, itemDown, horn };
+    const shake = !!this.shakeOn && performance.now() - (this.shakeAt ?? -1e9) < 350;
+    return { steer, gas, brake, drift, item, itemDown, horn, shake };
   }
 
   consumePause() {

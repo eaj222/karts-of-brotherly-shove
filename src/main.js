@@ -121,6 +121,7 @@ const menus = new Menus({
   },
 });
 menus.onTilt = (on) => input.setTilt(on);
+menus.onShake = (on) => input.setShake(on && input.isTouch);
 menus.applySettings();
 
 const COUSINS = ['Cousin Dom', 'Cousin Ange', 'Cousin Ritchie', 'Cousin Theresa'];
