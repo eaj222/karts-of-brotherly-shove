@@ -308,6 +308,8 @@ export class Menus {
   }
 
   show(name) {
+    // Changing your racer from the friend lobby: Back from the driver screen returns to the lobby.
+    if (this.lobby && name === 'title' && this.current === 'select') name = 'friend';
     this.sound.unlock();
     this.voice.unlock();
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
@@ -315,7 +317,11 @@ export class Menus {
     if (el) el.classList.add('active');
     this.current = name;
     if (name === 'select') this.renderSelect();
-    if (name === 'kart') this.renderKart();
+    if (name === 'kart') {
+      this.renderKart();
+      $('#kart-game').classList.toggle('hidden', !!this.lobby);
+      $('#start-race').textContent = this.lobby ? 'Done: back to lobby' : 'Race!';
+    }
     if (name === 'creator') this.renderCreator();
     if (name === 'settings') this.renderSettings();
     if (name === 'shop') this.renderShop();
@@ -715,6 +721,12 @@ export class Menus {
   }
 
   start() {
+    if (this.lobby) {
+      this.lobby = false;
+      this.persist();
+      if (this.onLobbyDone) this.onLobbyDone();
+      return;
+    }
     this.save.settings.difficulty = this.choice.difficulty;
     this.persist();
     this.hideAll();
@@ -775,6 +787,19 @@ export class Menus {
     $('#r-best').textContent = msg.trim();
     this.persist();
     this.show('results');
+  }
+
+  // Friend cups: the host keeps the points and both phones show them.
+  showFriendCup(st) {
+    $('#r-cup').classList.remove('hidden');
+    $('#r-table').before($('#r-cup'));
+    $('#r-cup-title').textContent = st.done ? `${st.name}: final standings` : `${st.name} after race ${st.i} of ${st.total}`;
+    $('#r-cup-table').innerHTML = st.rows.map((r, i) => `<tr class="${r.name === st.me ? 'me' : r.friend ? 'friend' : ''}"><td>${ordinal(i + 1)}</td><td>${escapeHtml(r.name)}</td><td class="gain">+${r.gained}</td><td class="pts">${r.pts}</td></tr>`).join('');
+  }
+
+  friendMode(on) {
+    document.querySelectorAll('#screen-results .solo-only').forEach((b) => b.classList.toggle('hidden', on));
+    $('#r-lobby').classList.toggle('hidden', !on);
   }
 
   showResults(rows, difficulty, friendly = false, courseId = 'broad', cup = null) {

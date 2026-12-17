@@ -12,7 +12,7 @@ import { endArena, remotePoints } from './arena.js';
 const PREFIX = 'kobs-brotherly-shove-';
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L or O, so codes are easy to read out
 const SEND_EVERY = 0.05;
-const TIMEOUT = 6;
+const TIMEOUT = 12;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const wrapAngle = (a) => {
@@ -21,14 +21,44 @@ const wrapAngle = (a) => {
   return a;
 };
 
+// How phones find a path to each other. STUN works on most mobile data. Wi-Fi
+// routers often need a TURN relay, which passes the data through a server.
+const BASE_ICE = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+];
+let iceServers = BASE_ICE;
+
+// Optional: a free Metered (Open Relay) TURN account. Put its app name and
+// API key in TURN_APP / TURN_KEY and the game fetches relay logins at startup.
+const TURN_APP = import.meta.env.VITE_TURN_APP || '';
+const TURN_KEY = import.meta.env.VITE_TURN_KEY || '';
+let iceReady = null;
+function loadIce() {
+  if (iceReady) return iceReady;
+  iceReady = (async () => {
+    if (!TURN_APP || !TURN_KEY) return;
+    try {
+      const ctl = new AbortController();
+      const t = setTimeout(() => ctl.abort(), 4000);
+      const r = await fetch(`https://${TURN_APP}.metered.live/api/v1/turn/credentials?apiKey=${TURN_KEY}`, { signal: ctl.signal });
+      clearTimeout(t);
+      const list = await r.json();
+      if (Array.isArray(list) && list.length) iceServers = [...BASE_ICE.slice(0, 1), ...list, BASE_ICE[1]];
+    } catch { /* fall back to the base list */ }
+  })();
+  return iceReady;
+}
+
 function peerOptions() {
   // For local testing: ?peer=localhost:9000 uses a local PeerJS server.
   const q = new URLSearchParams(location.search).get('peer');
+  const config = { iceServers };
   if (q) {
     const [host, port] = q.split(':');
-    return { host, port: Number(port), path: '/', secure: false, debug: 0 };
+    return { host, port: Number(port), path: '/', secure: false, debug: 0, config };
   }
-  return { debug: 0 };
+  return { debug: 0, config };
 }
 
 function newCode() {
@@ -52,7 +82,12 @@ export class Net {
   }
 
   // ---------- Connection ----------
-  host(tries = 0) {
+  async host(tries = 0) {
+    await loadIce();
+    return this.hostNow(tries);
+  }
+
+  hostNow(tries = 0) {
     this.role = 'host';
     return new Promise((resolve, reject) => {
       const code = newCode();
@@ -69,13 +104,18 @@ export class Net {
       peer.on('error', (err) => {
         if (err.type === 'unavailable-id' && tries < 5) {
           peer.destroy();
-          this.host(tries + 1).then(resolve, reject);
+          this.hostNow(tries + 1).then(resolve, reject);
         } else if (!this.conn) reject(new Error(friendlyError(err)));
       });
     });
   }
 
-  join(code) {
+  async join(code) {
+    await loadIce();
+    return this.joinNow(code);
+  }
+
+  joinNow(code) {
     this.role = 'guest';
     return new Promise((resolve, reject) => {
       const peer = new Peer(peerOptions());
@@ -100,6 +140,14 @@ export class Net {
     });
     conn.on('close', () => this.lost());
     conn.on('error', () => this.lost());
+    // Keep-alive: a ping every second, even between races and on the menus,
+    // so the link stays up and a dead one is noticed.
+    clearInterval(this.beat);
+    this.beat = setInterval(() => {
+      if (this.closed) { clearInterval(this.beat); return; }
+      this.send({ t: 'ping' });
+      if ((performance.now() - this.lastRecv) / 1000 > TIMEOUT) this.lost();
+    }, 1000);
     if (this.role === 'host') this.onMessage({ t: 'connected' });
   }
 
@@ -116,11 +164,13 @@ export class Net {
   lost() {
     if (this.closed) return;
     this.closed = true;
+    clearInterval(this.beat);
     this.onClose();
   }
 
   close() {
     this.closed = true;
+    clearInterval(this.beat);
     this.send({ t: 'bye' });
     setTimeout(() => {
       try { this.conn?.close(); } catch { /* already closed */ }
@@ -131,6 +181,7 @@ export class Net {
   // ---------- Messages ----------
   handle(m) {
     if (m.t === 'bye') { this.lost(); return; }
+    if (m.t === 'ping') return;
     const race = this.race;
     if (race && !race.disposed) {
       if (this.role === 'guest' && this.guestMessage(race, m)) return;
@@ -212,7 +263,6 @@ export class Net {
   // ---------- Every frame ----------
   tick(race, dt) {
     if (!this.connected) return;
-    if ((performance.now() - this.lastRecv) / 1000 > TIMEOUT) { this.lost(); return; }
     this.sendT -= dt;
     if (this.sendT > 0) return;
     this.sendT = SEND_EVERY;

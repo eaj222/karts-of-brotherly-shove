@@ -63,6 +63,7 @@
         <div id="topper-grid" class="grid small"></div>
         <h3>Horn <small>(📯 button or H)</small></h3>
         <div id="horn-grid" class="grid small"></div>
+        <div id="kart-game">
         <h3>Mode</h3>
         <div id="mode-grid" class="grid small"></div>
         <h3>Course</h3>
@@ -70,6 +71,7 @@
         <div id="course-grid" class="grid small"></div>
         <h3>Difficulty</h3>
         <div id="diff-grid" class="grid small"></div>
+        </div>
         <div class="row">
           <button data-go="select">Back</button>
           <button class="big" id="start-race">Race!</button>
@@ -126,26 +128,38 @@
       <div class="panel narrow">
         <h2>Play a friend</h2>
         <p class="lobby-motto">We the People… want a rematch.</p>
-        <p class="note">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. You play with the driver and kart you picked last. The host picks what to play.</p>
+        <p class="note" id="f-intro">Both of you open the game. One person hosts and reads out the code. The other types it in and joins. Once you're connected you stay together: change racers, pick courses, cups and battles, and play as long as you like.</p>
         <div id="f-pick" class="menu">
-          <button class="big" id="f-host">Host a race</button>
+          <button class="big" id="f-host">Host a game</button>
           <div class="join-row">
             <input id="f-input" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" />
             <button id="f-join">Join</button>
           </div>
         </div>
         <div id="f-code" class="code hidden"></div>
-        <div id="f-host-opts" class="hidden">
-          <h3>What to play</h3>
-          <div id="f-mode" class="grid small"></div>
-          <div id="f-crowd-wrap">
-            <h3>Who's in it</h3>
-            <div id="f-crowd" class="grid small"></div>
+        <div id="f-lobby" class="hidden">
+          <h3>Players</h3>
+          <div id="f-players" class="info"></div>
+          <button id="f-change">Change my racer and kart</button>
+          <div id="f-host-opts" class="hidden">
+            <h3>What to play</h3>
+            <div id="f-mode" class="grid small"></div>
+            <h3 id="f-where-title">Course</h3>
+            <div id="f-where" class="grid small"></div>
+            <div id="f-crowd-wrap">
+              <h3>Who's in it</h3>
+              <div id="f-crowd" class="grid small"></div>
+            </div>
+            <div id="f-diff-wrap">
+              <h3>Computer racers</h3>
+              <div id="f-diff" class="grid small"></div>
+            </div>
           </div>
+          <div id="f-plan" class="info hidden"></div>
         </div>
         <p id="f-status" class="note"></p>
         <div class="row">
-          <button id="f-back">Back</button>
+          <button id="f-back">Leave</button>
           <button class="big hidden" id="f-start">Start!</button>
         </div>
       </div>
@@ -191,8 +205,9 @@
         </div>
         <p id="r-best" class="note"></p>
         <div class="row">
-          <button data-go="title">Main menu</button>
-          <button data-go="select">Change racer</button>
+          <button data-go="title" class="solo-only">Main menu</button>
+          <button data-go="select" class="solo-only">Change racer</button>
+          <button id="r-lobby" class="hidden">Back to lobby</button>
           <button class="big" id="r-again">Race again</button>
         </div>
         <button id="r-montage" class="big hidden">🎬 Watch your training montage</button>

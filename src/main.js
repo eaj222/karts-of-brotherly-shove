@@ -7,11 +7,11 @@ import { Input } from './input.js';
 import { Sound, Voice } from './audio.js';
 import { loadSave, writeSave } from './save.js';
 import { buildKart, mat, setKartEnv } from './models.js';
-import { DRIVERS, CUSTOM_OPTIONS } from './data.js';
+import { DRIVERS, CUSTOM_OPTIONS, KART_BODIES, DIFFICULTIES } from './data.js';
 import { Net } from './net.js';
-import { COURSES, ARENAS } from './courses.js';
+import { COURSES, ARENAS, COURSE_ORDER, ARENA_ORDER } from './courses.js';
 import { Montage } from './montage.js';
-import { CupRun, cupOf } from './cup.js';
+import { CupRun, cupOf, CUPS, CUP_ORDER } from './cup.js';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -194,6 +194,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
   if (mp) mp.race = race;
   race.save = save;
   race.onFinished = (rows) => {
+    menus.friendMode(!!mp);
     if (race && race.arena) {
       const am = race.arena;
       race.dispose();
@@ -201,7 +202,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
       hud.hide();
       mode = 'menu';
       menus.showArenaResults(rows, am);
-      if (mp) friendResults();
+      if (mp) friendResults(rows);
       return;
     }
     if (race && race.trial) {
@@ -226,7 +227,7 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
       const rank = inCup.playerRank();
       voice.say(inCup.def.radio[rank <= 3 ? rank : 0][1], 'announcer', 3);
     }
-    if (mp) friendResults();
+    if (mp) friendResults(rows);
   };
   document.getElementById('p-restart').classList.toggle('hidden', !!mp);
   if (cup && !mp) setTimeout(() => race && hud.feed(`${cup.def.name}: race ${cup.i + 1} of ${cup.total}, ${COURSES[courseId].name}`), 1200);
@@ -237,28 +238,38 @@ function startRace(spec, difficulty, grid = null, courseId = 'broad', opponents 
   paused = false;
 }
 
-// ---------- Race a friend ----------
+// ---------- Play a friend ----------
+// Once two phones connect they stay in a lobby between games. Each player
+// picks their own racer and kart; the host picks what to play next.
 let net = null;
-let friendSpec = null;
-// What the host picked on the friend screen.
-const friendPlay = { mode: 'race', crowd: false };
+let friendSpec = null; // the other player's racer (host: the guest's; guest: the host's)
+let friendCup = null; // host only: a Grand Prix the two of you are playing
+let lastCupStand = null;
+let myNetName = '';
+const friendPlay = { mode: 'race', course: 'broad', cup: 'cheesesteak', arena: 'bowl', crowd: true, difficulty: 'wit' };
 const $id = (id) => document.getElementById(id);
 const fStatus = (t) => { $id('f-status').textContent = t; };
 
 function resetFriendScreen() {
   $id('f-pick').classList.remove('hidden');
+  $id('f-intro').classList.remove('hidden');
   $id('f-code').classList.add('hidden');
   $id('f-start').classList.add('hidden');
-  $id('f-host-opts').classList.add('hidden');
+  $id('f-lobby').classList.add('hidden');
   $id('f-host').disabled = false;
   $id('f-join').disabled = false;
+  $id('f-back').textContent = 'Back';
 }
 
 function leaveFriend() {
   if (net) net.close();
   net = null;
   friendSpec = null;
+  friendCup = null;
+  lastCupStand = null;
+  menus.lobby = false;
   menus.onAgain = null;
+  menus.friendMode(false);
   $id('r-again').disabled = false;
   $id('r-again').textContent = 'Race again';
 }
@@ -272,22 +283,77 @@ function newNet() {
   return net;
 }
 
+const kartName = (spec) => (KART_BODIES[spec.kart] || KART_BODIES.grill).name;
+const specLine = (spec) => `<b>${escapeText(spec.driver.name)}</b> in the ${escapeText(kartName(spec))}`;
+function escapeText(t) {
+  return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function planText() {
+  const fp = friendPlay;
+  if (fp.mode === 'cup') {
+    const c = CUPS[fp.cup];
+    const at = friendCup && !friendCup.done && friendCup.def.id === fp.cup ? `, race ${friendCup.i + 1} of ${friendCup.total}: ${friendCup.courseName}` : '';
+    return `${c.icon} ${c.name} (4 races, points)${at}`;
+  }
+  if (fp.mode === 'race') return `🏁 Race: ${COURSES[fp.course].name}`;
+  const a = ARENAS[fp.arena];
+  return `${fp.mode === 'battle' ? '🥊 Battle' : '🛹 Big Air'} at ${a.name}, ${fp.crowd ? 'free-for-all' : '1 vs 1'}`;
+}
+
+function showLobby() {
+  menus.lobby = false;
+  if (!net || !net.connected) return;
+  $id('f-pick').classList.add('hidden');
+  $id('f-intro').classList.add('hidden');
+  $id('f-code').classList.toggle('hidden', !!friendSpec);
+  $id('f-lobby').classList.remove('hidden');
+  $id('f-back').textContent = 'Leave';
+  const me = menus.spec();
+  $id('f-players').innerHTML = `You: ${specLine(me)}<br>${friendSpec ? `Friend: ${specLine(friendSpec)}` : 'Waiting for your friend...'}`;
+  const host = net.role === 'host';
+  $id('f-host-opts').classList.toggle('hidden', !host || !friendSpec);
+  $id('f-start').classList.toggle('hidden', !host || !friendSpec);
+  $id('f-plan').classList.toggle('hidden', host);
+  if (host && friendSpec) {
+    renderFriendOpts();
+    fStatus('');
+  }
+  menus.show('friend');
+}
+
 function friendMessage(m) {
   if (m.t === 'connected') fStatus('Connecting...');
-  else if (m.t === 'hello' && net.role === 'host') {
+  else if (m.t === 'hello' || m.t === 'spec') {
     friendSpec = m.spec;
-    fStatus(`${m.spec.driver.name} joined! Start when you're both ready.`);
-    $id('f-start').classList.remove('hidden');
-    renderFriendOpts();
-    net.send({ t: 'welcome', name: menus.spec().driver.name });
+    if (net.role === 'host') {
+      if (m.t === 'hello') net.send({ t: 'welcome', spec: menus.spec() });
+      sendPlan();
+    }
+    if (menus.current === 'friend') showLobby();
   } else if (m.t === 'welcome') {
-    fStatus(`Connected to ${m.name}! Waiting for them to pick a game and start...`);
+    friendSpec = m.spec;
+    fStatus('Connected! The host picks what to play.');
+    showLobby();
+  } else if (m.t === 'plan') {
+    $id('f-plan').innerHTML = `Host picked: <b>${escapeText(m.text)}</b><br><small>Waiting for them to start...</small>`;
+  } else if (m.t === 'cupstand') {
+    lastCupStand = { ...m, me: myNetName };
+    if (menus.current === 'results') menus.showFriendCup(lastCupStand);
   } else if (m.t === 'full') {
-    fStatus('That race already has two players.');
+    fStatus('That game already has two players.');
   } else if (m.t === 'start' && net.role === 'guest') {
+    menus.lobby = false;
     menus.hideAll();
+    lastCupStand = null;
+    const mine = m.grid.find((g) => g.role === 'local');
+    myNetName = mine ? mine.spec.driver.name : '';
     startRace(menus.spec(), m.difficulty, m.grid, m.course, null, false, m.arena || null);
   }
+}
+
+function sendPlan() {
+  if (net && net.role === 'host') net.send({ t: 'plan', text: planText() });
 }
 
 function friendLost() {
@@ -301,82 +367,143 @@ function friendLost() {
     } else {
       quitToMenu();
       menus.show('friend');
-      resetFriendScreen();
-      fStatus('Lost the connection to the host.');
     }
-  } else {
-    resetFriendScreen();
-    fStatus(wasHost ? 'Your friend left.' : 'Lost the connection to the host.');
-    if (menus.current === 'results') { $id('r-again').disabled = true; $id('r-again').textContent = 'Friend left'; }
   }
+  menus.lobby = false;
+  menus.friendMode(false);
+  resetFriendScreen();
+  fStatus(wasHost ? 'Your friend left or lost connection.' : 'Lost the connection to the host.');
+  if (menus.current === 'results') { $id('r-again').disabled = true; $id('r-again').textContent = 'Friend left'; }
+  else if (menus.current !== 'friend' && !race) menus.show('friend');
   net = null;
   friendSpec = null;
+  friendCup = null;
 }
 
 function startFriendRace() {
   if (!net || !net.connected || !friendSpec) return;
+  const fp = friendPlay;
   const hostSpec = menus.spec();
-  const arena = friendPlay.mode === 'race' ? null : friendPlay.mode;
-  const ai = arena && !friendPlay.crowd ? [] : pickOpponents(hostSpec).filter((o) => o.driver.id !== friendSpec.driver.id).slice(0, 6);
+  const arena = fp.mode === 'battle' || fp.mode === 'bigair' ? fp.mode : null;
+  const field = () => pickOpponents(hostSpec).filter((o) => o.driver.id !== friendSpec.driver.id).slice(0, 6);
+  let course;
+  let ai;
+  if (fp.mode === 'cup') {
+    if (!friendCup || friendCup.done || friendCup.def.id !== fp.cup) friendCup = new CupRun(hostSpec, fp.difficulty, field(), CUPS[fp.cup]);
+    course = friendCup.course;
+    ai = friendCup.opponents;
+  } else {
+    friendCup = null;
+    course = arena ? fp.arena : fp.course;
+    ai = arena && !fp.crowd ? [] : field();
+  }
   const guest = JSON.parse(JSON.stringify(friendSpec));
   if (guest.driver.name === hostSpec.driver.name) guest.driver.name += ' 2';
-  const difficulty = menus.choice.difficulty;
   const hostGrid = [...ai.map((spec) => ({ spec, role: 'ai' })), { spec: guest, role: 'remote' }, { spec: hostSpec, role: 'local' }];
   const guestGrid = [...ai.map((spec) => ({ spec, role: 'mirror' })), { spec: guest, role: 'local' }, { spec: hostSpec, role: 'mirror', human: true }];
-  const course = arena ? menus.arenaId() : COURSES[menus.choice.course] ? menus.choice.course : 'broad';
-  net.send({ t: 'start', grid: guestGrid, difficulty, course, arena });
+  lastCupStand = null;
+  myNetName = hostSpec.driver.name;
+  net.send({ t: 'start', grid: guestGrid, difficulty: fp.difficulty, course, arena });
   menus.hideAll();
-  startRace(hostSpec, difficulty, hostGrid, course, null, false, arena);
+  startRace(hostSpec, fp.difficulty, hostGrid, course, null, false, arena);
 }
 
-function friendResults() {
+// After each game: both phones get "Back to lobby"; the host also gets a
+// button for the next race of the cup (or a rematch).
+function friendResults(rows) {
+  menus.friendMode(true);
   const again = $id('r-again');
   if (!net || !net.connected) { again.disabled = true; again.textContent = 'Friend left'; return; }
   if (net.role === 'host') {
+    if (friendCup && rows && !race?.arena) {
+      friendCup.record(rows);
+      const guestName = rows.find((r) => !r.isPlayer && r.isFriend)?.name;
+      const st = {
+        t: 'cupstand', name: friendCup.def.name, i: friendCup.i, total: friendCup.total, done: friendCup.done,
+        rows: friendCup.standings().map((r) => ({ name: r.name, pts: r.pts, gained: r.gained, friend: r.name === guestName || r.isPlayer })),
+      };
+      net.send(st);
+      lastCupStand = { ...st, me: myNetName };
+    }
+    if (lastCupStand) menus.showFriendCup(lastCupStand);
     again.disabled = false;
-    again.textContent = friendPlay.mode === 'race' ? 'Race again' : 'Run it back';
+    if (friendCup && !friendCup.done) again.textContent = `Next: ${friendCup.courseName} ▶`;
+    else if (friendCup) again.textContent = 'Run the cup again';
+    else again.textContent = friendPlay.mode === 'race' ? 'Race again' : 'Run it back';
     menus.onAgain = () => startFriendRace();
+    sendPlan();
   } else {
+    if (lastCupStand) menus.showFriendCup(lastCupStand);
     again.disabled = true;
     again.textContent = 'Waiting for host...';
   }
 }
 
 const FRIEND_MODES = [
-  ['race', '🏁 Race', 'Race the course you picked last'],
-  ['battle', '🥊 Battle', 'Points for hits and stomps in your arena'],
-  ['bigair', '🛹 Big Air', 'Trick contest in your arena'],
+  ['race', '🏁 Race', 'One race, any course'],
+  ['cup', '🏆 Cup', '4 races in a row, points add up'],
+  ['battle', '🥊 Battle', 'Points for hits and stomps'],
+  ['bigair', '🛹 Big Air', 'Trick contest'],
 ];
 
 function renderFriendOpts() {
-  $id('f-host-opts').classList.remove('hidden');
+  const fp = friendPlay;
+  const re = () => { renderFriendOpts(); sendPlan(); };
   const mg = $id('f-mode');
   mg.innerHTML = '';
-  for (const [id, name, sub] of FRIEND_MODES) {
-    mg.appendChild(menus.card(name, sub, friendPlay.mode === id, () => { friendPlay.mode = id; renderFriendOpts(); }));
+  for (const [id, name, sub] of FRIEND_MODES) mg.appendChild(menus.card(name, sub, fp.mode === id, () => { fp.mode = id; re(); }));
+  const wg = $id('f-where');
+  wg.innerHTML = '';
+  if (fp.mode === 'race') {
+    $id('f-where-title').textContent = 'Course';
+    for (const id of COURSE_ORDER) wg.appendChild(menus.card(COURSES[id].name, '', fp.course === id, () => { fp.course = id; re(); }));
+  } else if (fp.mode === 'cup') {
+    $id('f-where-title').textContent = 'Cup';
+    for (const id of CUP_ORDER) {
+      const c = CUPS[id];
+      const sub = friendCup && !friendCup.done && friendCup.def.id === id ? `In progress: race ${friendCup.i + 1} of 4 next` : c.courses.map((x) => COURSES[x].name).join(', ');
+      wg.appendChild(menus.card(`${c.icon} ${c.name}`, sub, fp.cup === id, () => { fp.cup = id; re(); }));
+    }
+  } else {
+    $id('f-where-title').textContent = 'Arena';
+    for (const id of ARENA_ORDER) wg.appendChild(menus.card(`${ARENAS[id].icon} ${ARENAS[id].name}`, '', fp.arena === id, () => { fp.arena = id; re(); }));
   }
-  $id('f-crowd-wrap').classList.toggle('hidden', friendPlay.mode === 'race');
+  const arena = fp.mode === 'battle' || fp.mode === 'bigair';
+  $id('f-crowd-wrap').classList.toggle('hidden', !arena);
   const cg = $id('f-crowd');
   cg.innerHTML = '';
-  cg.appendChild(menus.card('1 vs 1', 'Just the two of you', !friendPlay.crowd, () => { friendPlay.crowd = false; renderFriendOpts(); }));
-  cg.appendChild(menus.card('Free-for-all', 'You two plus 6 computer drivers', friendPlay.crowd, () => { friendPlay.crowd = true; renderFriendOpts(); }));
+  cg.appendChild(menus.card('1 vs 1', 'Just the two of you', !fp.crowd, () => { fp.crowd = false; re(); }));
+  cg.appendChild(menus.card('Free-for-all', 'You two plus 6 computer drivers', fp.crowd, () => { fp.crowd = true; re(); }));
+  $id('f-diff-wrap').classList.toggle('hidden', arena && !fp.crowd);
+  const dg = $id('f-diff');
+  dg.innerHTML = '';
+  for (const [id, d] of Object.entries(DIFFICULTIES)) dg.appendChild(menus.card(d.name, '', fp.difficulty === id, () => { fp.difficulty = id; re(); }));
+  const inCup = fp.mode === 'cup' && friendCup && !friendCup.done && friendCup.def.id === fp.cup;
+  $id('f-start').textContent = inCup ? `Next: ${friendCup.courseName} ▶` : 'Start!';
 }
 
 $id('to-friend').addEventListener('click', () => {
+  if (net && net.connected) { showLobby(); return; }
   menus.show('friend');
-  if (!net) { resetFriendScreen(); fStatus(''); }
+  resetFriendScreen();
+  fStatus('');
 });
 $id('f-host').addEventListener('click', async () => {
   $id('f-host').disabled = true;
   $id('f-join').disabled = true;
   fStatus('Getting a code...');
+  friendPlay.course = COURSES[menus.choice.course] ? menus.choice.course : 'broad';
+  friendPlay.arena = menus.arenaId();
+  friendPlay.difficulty = menus.choice.difficulty || 'wit';
   const n = newNet();
   try {
     const code = await n.host();
     if (net !== n) return;
     $id('f-pick').classList.add('hidden');
+    $id('f-intro').classList.add('hidden');
     $id('f-code').textContent = code;
     $id('f-code').classList.remove('hidden');
+    $id('f-back').textContent = 'Cancel';
     fStatus('Tell your friend this code. Waiting for them to join...');
   } catch (e) {
     fStatus(e.message);
@@ -404,13 +531,25 @@ $id('f-join').addEventListener('click', async () => {
   }
 });
 $id('f-start').addEventListener('click', () => startFriendRace());
+$id('f-change').addEventListener('click', () => {
+  menus.lobby = true;
+  menus.show('select');
+});
+menus.onLobbyDone = () => {
+  if (net && net.connected) net.send({ t: 'spec', spec: menus.spec() });
+  showLobby();
+};
+$id('r-lobby').addEventListener('click', () => {
+  if (net && net.connected) showLobby();
+  else { menus.friendMode(false); menus.show('friend'); resetFriendScreen(); }
+});
 $id('f-back').addEventListener('click', () => {
   leaveFriend();
   resetFriendScreen();
   fStatus('');
   menus.show('title');
 });
-document.querySelectorAll('#screen-results [data-go]').forEach((b) => b.addEventListener('click', () => leaveFriend()));
+document.querySelectorAll('#screen-results .solo-only').forEach((b) => b.addEventListener('click', () => leaveFriend()));
 
 function quitToMenu() {
   if (race) race.dispose();

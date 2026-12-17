@@ -95,9 +95,13 @@ Each race, Meter Marge (the rival) always races, and the rest of the field is a 
 
 ## Play a friend
 
-Two phones can play each other: a race (plus 6 computer racers), Battle or Big Air. One player taps **Play a friend → Host a race** and reads out the 4-letter code; the other taps **Play a friend**, types the code and taps **Join**.
+One phone taps **Host a game** and reads out the 4-letter code; the other types it in and joins. After that you stay connected in a lobby until someone taps Leave:
 
-The host's phone runs the race and sends snapshots 20 times a second; the friend's phone drives its own kart and sends its position back. Phones talk directly over WebRTC. The free public PeerJS server only helps them find each other by code. Wi-Fi is most reliable; some strict cell networks can block direct connections. For local testing, run a PeerJS server and open the game with `?peer=127.0.0.1:9000`.
+- Each player taps **Change my racer and kart** to pick their own driver and kart. The other phone sees the change.
+- The host picks **Race** (any of the 16 courses), **Cup** (4 races in a row with points, standings on both phones), **Battle** or **Big Air** (any arena, 1 vs 1 or free-for-all), and how tough the computer racers are.
+- After each game both phones get **Back to lobby**, and the host gets the next cup race or a rematch.
+
+Phones connect directly when they can. On some Wi-Fi networks that isn't possible and a relay (TURN) server has to pass the data along; set `VITE_TURN_APP` and `VITE_TURN_KEY` (a free Metered account) at build time to add one.
 
 ## The Snowball
 
